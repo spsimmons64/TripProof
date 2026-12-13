@@ -231,6 +231,8 @@ export default function Dashboard() {
                         await api.put('/company/map/base', {
                           latitude: Number(placing.latitude),
                           longitude: Number(placing.longitude),
+                          // The base the map is on: a sub-base's own pin, else the main base.
+                          baseid: where?.base?.baseid || null,
                         })
                         setPlacing(null)
                         await reloadWhere()

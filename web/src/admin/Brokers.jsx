@@ -1,7 +1,7 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Plus } from 'lucide-react'
 import { api } from '../lib/api.js'
-import { count } from '../lib/format.js'
+import { count, tzDateTime } from '../lib/format.js'
 import { Badge, useLoad } from '../components/ui.jsx'
 import DataGrid from '../components/DataGrid.jsx'
 import { Modal, clean, useCanEdit, useForm } from './common.jsx'
@@ -58,10 +58,36 @@ function PayerDialog({ payer, categories, editable, onClose, onSaved }) {
       else await api.post('/admin/brokers', clean(v))
       onSaved()
     })
+  // An existing broker has two tabs: its details, and its API - where TripProof's connection to it
+  // is set. The credentials are each company's own (Company > Broker Connections).
+  const [tab, setTab] = useState('details')
+  const [conn, setConn] = useState(null)
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState(null)
+  useEffect(() => {
+    if (payer) api.get(`/admin/brokers/${payer.recordid}/api`).then(setConn).catch((e) => setErr(e.message))
+  }, [payer])
+  const saveApi = async () => {
+    setBusy(true); setErr(null)
+    try {
+      setConn(await api.put(`/admin/brokers/${payer.recordid}/api`, {
+        environment: conn.environment, idpurl: conn.idpurl, apiurl: conn.apiurl, offered: conn.offered }))
+      onSaved()
+    } catch (e) { setErr(e.message) } finally { setBusy(false) }
+  }
+  const onApi = tab === 'api'
   return (
-    <Modal width={820} title={payer ? payer.name : 'New Broker'} onClose={onClose}
-      footer={<><button onClick={onClose}>Cancel</button>{editable && <button className="primary" onClick={f.onSubmit} disabled={f.busy}>Save</button>}</>}>
-      {(
+    <Modal width={payer ? 900 : 820} title={payer ? payer.name : 'New Broker'} onClose={onClose}
+      footer={<><button onClick={onClose}>Cancel</button>{editable && (!onApi || conn?.built) && (
+        <button className="primary" onClick={onApi ? saveApi : f.onSubmit} disabled={onApi ? busy : f.busy}>Save</button>)}</>}>
+      {payer && (
+        <div className="tabs dlgtabs" role="tablist">
+          <button type="button" role="tab" aria-selected={!onApi} className={!onApi ? 'on' : ''} onClick={() => setTab('details')}>Details</button>
+          <button type="button" role="tab" aria-selected={onApi} className={onApi ? 'on' : ''} onClick={() => setTab('api')}>API</button>
+        </div>
+      )}
+      <div className={payer ? 'dlgpanel' : undefined}>
+      {onApi ? <BrokerApi conn={conn} setConn={setConn} editable={editable} err={err} /> : (
         <fieldset className="plain" disabled={!editable}>
           <form className="profileform" onSubmit={f.onSubmit}>
             <label className="field span-2">Code *<input required disabled={!!payer} value={f.values.code} onChange={f.set('code')} /></label>
@@ -101,6 +127,58 @@ function PayerDialog({ payer, categories, editable, onClose, onSaved }) {
           {f.error && <div className="error">{f.error}</div>}
         </fieldset>
       )}
+      </div>
     </Modal>
+  )
+}
+
+// Where TripProof reaches this broker: the environment, its identity server and API, whether
+// companies are offered it, and every company connected to it.
+function BrokerApi({ conn, setConn, editable, err }) {
+  if (!conn) return err ? <div className="notice bad">{err}</div> : null
+  if (!conn.built) return <div className="muted">No API is built for this broker.</div>
+  const set = (k) => (e) => setConn({ ...conn, [k]: e.target.value })
+  return (
+    <div className="stack">
+      {err && <div className="notice bad">{err}</div>}
+      <fieldset className="plain" disabled={!editable}>
+        <div className="profileform">
+          <label className="field span-2">Environment *
+            <select value={conn.environment} onChange={set('environment')}>
+              {Object.entries(conn.environments).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+            </select>
+          </label>
+          <label className="field span-2">Status
+            <select value={conn.offered ? 'offered' : 'withdrawn'}
+              onChange={(e) => setConn({ ...conn, offered: e.target.value === 'offered' })}>
+              <option value="offered">Offered</option>
+              <option value="withdrawn">Not Offered</option>
+            </select>
+          </label>
+          <label className="field span-2">Companies Enter
+            <input readOnly value={conn.fields.map((x) => x.label).join(', ')} />
+          </label>
+          <label className="field span-6">IDP URL *<input value={conn.idpurl} onChange={set('idpurl')} /></label>
+          <label className="field span-6">API URL *<input value={conn.apiurl} onChange={set('apiurl')} /></label>
+        </div>
+      </fieldset>
+      <h3 className="formsection">Connected Companies</h3>
+      <table className="residencetable recordtable">
+        <thead><tr><th>Customer</th><th>State</th><th className="growcol">Webhook URL</th><th>Credentials</th>
+          <th>Last Trip Received</th></tr></thead>
+        <tbody>
+          {conn.connections.map((x) => (
+            <tr key={x.contractid}>
+              <td>{x.customer}</td>
+              <td>{x.state}</td>
+              <td className="growcol">{x.connected ? x.webhookurl : 'Not Created'}</td>
+              <td>{!x.connected ? '-' : x.credentials ? (x.active ? 'Entered' : 'Entered - Inactive') : 'Not Entered'}</td>
+              <td>{x.lasteventon ? tzDateTime(x.lasteventon) : 'N/A'}</td>
+            </tr>
+          ))}
+          {!conn.connections.length && <tr><td colSpan={5}>None recorded.</td></tr>}
+        </tbody>
+      </table>
+    </div>
   )
 }

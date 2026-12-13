@@ -25,6 +25,9 @@ export default function Vehicles() {
   // list rather than inside it so one slow answer cannot hold up the fleet.
   const [owed] = useLoad(() => api.get('/vehicles/requirements'))
   const owing = new Map((owed?.vehicles || []).map((v) => [v.recordid, v]))
+  // A Base column only where the company has more than one base (Company > Bases).
+  const [baseList] = useLoad(() => api.get('/company/bases'))
+  const manyBases = (baseList?.bases || []).length > 1
   const [adding, setAdding] = useState(false)
   const navigate = useNavigate()
   const g = useGridParams({ defaultSort: 'externalid', defaultDir: 'asc' })
@@ -49,7 +52,8 @@ export default function Vehicles() {
       {adding && <VehicleForm onCancel={() => setAdding(false)}
         onDone={(id) => { setAdding(false); if (id) navigate(`/vehicles/${id}`); else reload() }} />}
 
-      <DataGrid columns={COLUMNS} rows={data && page} rowKey={(v) => v.recordid} error={error}
+      <DataGrid columns={manyBases ? [...COLUMNS.slice(0, 2), { id: 'basename', label: 'Base', width: 130 },
+          ...COLUMNS.slice(2)] : COLUMNS} rows={data && page} rowKey={(v) => v.recordid} error={error}
         sort={g.sort} dir={g.dir} onSort={g.onSort}
         onRowClick={(v) => navigate(`/vehicles/${v.recordid}`)}
         pager={data && g.pager(shown.length, 'vehicle')}
@@ -57,6 +61,7 @@ export default function Vehicles() {
         cells={(v) => [
           <>{v.externalid || '-'} {v.stub ? <Badge state="stub" /> : null}</>,
           [v.modelyear, v.make, v.model].filter(Boolean).join(' ') || '-',
+          ...(manyBases ? [v.basename || '-'] : []),
           v.vin || '-',
           <FleetStanding owed={owing.get(v.recordid)} />,
           v.risktrips,
@@ -87,7 +92,10 @@ function FleetStanding({ owed }) {
 export function VehicleForm({ initial = {}, id, onDone, onCancel }) {
   const [f, setF] = useState({ externalid: '', vin: '', plate: '', make: '', model: '', modelyear: '',
     seats: '', gvwr: '', gcwr: '', lift: false, odometer: '',
-    odometerasof: '', ...initial })
+    odometerasof: '', baseid: '', ...initial })
+  // The base the vehicle works from, where the company has more than one (Company > Bases).
+  const [baseList] = useLoad(() => api.get('/company/bases'))
+  const bases = baseList?.bases || []
   const [error, setError] = useState(null)
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value })
   // The vehicle's transit safety program determinations, set here on the vehicle rather than in a
@@ -117,6 +125,7 @@ export function VehicleForm({ initial = {}, id, onDone, onCancel }) {
     body.gcwr = body.gcwr ? Number(body.gcwr) : null
     body.lift = Boolean(f.lift)
     body.odometer = body.odometer ? Number(body.odometer) : null
+    if (bases.length > 1) body.baseid = f.baseid || null
     try {
       if (id) { await api.put(`/vehicles/${id}`, body); await saveDeterminations(id); onDone() }
       else {
@@ -149,6 +158,13 @@ export function VehicleForm({ initial = {}, id, onDone, onCancel }) {
             <label className="field">Model Year<input type="number" min="1980" max="2100" value={f.modelyear || ''} onChange={set('modelyear')} /></label>
             <label className="field">Make<input value={f.make || ''} onChange={set('make')} /></label>
             <label className="field">Model<input value={f.model || ''} onChange={set('model')} /></label>
+            {bases.length > 1 && (
+              <label className="field">Base
+                <select value={f.baseid || bases.find((b) => b.ismain)?.recordid || ''} onChange={set('baseid')}>
+                  {bases.map((b) => <option key={b.recordid} value={b.recordid}>{b.name}</option>)}
+                </select>
+              </label>
+            )}
           </div>
         </div>
         {/* Seats and the weight ratings decide what the vehicle is - a commercial motor vehicle

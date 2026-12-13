@@ -1,0 +1,13 @@
+# Nightly, in the small hours: after MTM's evening assignments, before the office plans the day.
+#
+# Persistent=true so a night the box was down is pulled when it comes back.
+[Unit]
+Description=Nightly TripProof broker trip pull
+
+[Timer]
+OnCalendar=*-*-* 03:15:00
+RandomizedDelaySec=15m
+Persistent=true
+
+[Install]
+WantedBy=timers.target

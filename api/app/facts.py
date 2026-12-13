@@ -506,6 +506,13 @@ def assemble(conn: Connection, accountid: str, driverid: str | None = None,
         if len(states) > 1:
             facts["operation.interstate"] = True
 
+    # A question asked only of companies in a state reads No for everybody else: a Georgia company
+    # never asked about Florida's coordinators has nothing waiting on the answer.
+    where = company_states(conn, accountid)
+    for q in rows(conn, "SELECT factname, states FROM companyquestions WHERE active = 1 AND states IS NOT NULL"):
+        if not set(q["states"].split(",")) & where:
+            facts[q["factname"]] = False
+
     # Last, because reach reads what the company has just said about itself.
     facts.update(_reach(facts, fleet, roster))
 
@@ -759,14 +766,26 @@ def _license_action(conn: Connection, accountid: str, driverid: str) -> bool | N
     return True if said == "yes" else False if said == "no" else None
 
 
+def company_states(conn: Connection, accountid: str) -> set[str]:
+    """Every state the company is in: its own, where it operates, and where it carries a payer."""
+    acct = row(conn, "SELECT state FROM accounts WHERE recordid = :a", a=accountid) or {}
+    prof = row(conn, "SELECT operatingstates FROM companyprofiles WHERE accountid = :a", a=accountid) or {}
+    lines = rows(conn, "SELECT DISTINCT state FROM companycontracts WHERE accountid = :a AND state IS NOT NULL",
+                 a=accountid)
+    return ({(acct.get("state") or "").upper()} | {x for x in (prof.get("operatingstates") or "").split(",")}
+            | {(x["state"] or "").upper() for x in lines}) - {""}
+
+
 def questions(conn: Connection, accountid: str) -> list[dict]:
-    """The questions this company can answer, with whatever it has said."""
-    return rows(conn, """
-        SELECT q.code, q.factname, q.question, q.help, a.answer, a.updated
+    """The questions this company can answer, with whatever it has said - a state's own questions
+    only where the company is in that state."""
+    where = company_states(conn, accountid)
+    return [q for q in rows(conn, """
+        SELECT q.code, q.factname, q.question, q.help, q.states, a.answer, a.updated
         FROM companyquestions q
         LEFT JOIN companyanswers a ON a.code = q.code AND a.accountid = :a
         WHERE q.active = 1 ORDER BY q.sortorder, q.code
-    """, a=accountid)
+    """, a=accountid) if not q["states"] or set(q["states"].split(",")) & where]
 
 
 # What a person should be told when a fact is the reason nothing can be decided.

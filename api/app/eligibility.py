@@ -494,3 +494,53 @@ def preemployment_state(conn: Connection, accountid: str, driverid: str) -> dict
                 "why": "The pre-employment test was canceled - a canceled test is not a test, "
                        "so another collection is owed"}
     return {"state": "todo", "on": None, "why": "The pre-employment test result is still pending"}
+
+
+# Drug and alcohol results are confidential (49 CFR 40.321): the reason a driver is barred, and
+# what lifts it, is for the owner, an admin and the DER. Everybody else sees that the driver is not
+# cleared, and who holds the details.
+DA_CODES = ("DA_PROHIBITION", "DA_STATUS")
+
+
+def can_see_da(conn: Connection, user: dict) -> bool:
+    if user.get("role") in ("owner", "admin"):
+        return True
+    return bool(row(conn, """
+        SELECT 1 AS x FROM companyroles WHERE accountid = :a AND userid = :u AND role = 'der' AND until IS NULL
+    """, a=user["accountid"], u=user["recordid"]))
+
+
+def withheld(conn: Connection, accountid: str) -> str:
+    der = row(conn, """
+        SELECT u.name FROM companyroles r JOIN users u ON u.recordid = r.userid
+        WHERE r.accountid = :a AND r.role = 'der' AND r.until IS NULL AND u.deleted IS NULL
+        ORDER BY r.since DESC LIMIT 1
+    """, a=accountid)
+    who = f"the DER, {der['name'].title()}" if der and der.get("name") else "the DER"
+    return f"Not cleared under the drug and alcohol testing rules. The details are with {who}."
+
+
+def guard(conn: Connection, user: dict, items: list[dict]) -> list[dict]:
+    """The same rows, with the barred reason withheld from somebody not entitled to it."""
+    if can_see_da(conn, user):
+        return items
+    said = None
+    for i in items:
+        if i.get("code") in DA_CODES:
+            for k in ("why", "reason"):
+                if i.get(k):
+                    said = said or withheld(conn, user["accountid"])
+                    i[k] = said
+    return items
+
+
+def guard_gate(conn: Connection, user: dict, gate: dict) -> dict:
+    """A driver's standing, with the barred reason withheld where `guard` would withhold it."""
+    if can_see_da(conn, user):
+        return gate
+    for k in ("stops", "adverse"):
+        guard(conn, user, gate.get(k) or [])
+    da = gate.get("dotdrugalcohol") or {}
+    if da.get("why") and da.get("status") in ("prohibited", "rtdinprogress"):
+        da["why"] = withheld(conn, user["accountid"])
+    return gate

@@ -373,9 +373,16 @@ def save_step(body: StepIn, request: Request, app_: dict = Depends(session), con
     # Step 1 and 2 hold the details the driver record itself keeps.
     a = body.answers
     if body.step == 1 and (a.get("firstname") or a.get("lastname")):
-        run(conn, "UPDATE drivers SET firstname = :f, lastname = :l, phone = :p, email = :e, updated = :now WHERE recordid = :id",
+        run(conn, """UPDATE drivers SET firstname = :f, lastname = :l, phone = :p, email = :e,
+                            address1 = :a1, address2 = :a2, city = :city, state = :st, zip = :zip,
+                            emergencyname = :en, emergencyphone = :ep, updated = :now
+                     WHERE recordid = :id""",
             f=(a.get("firstname") or app_["firstname"])[:64], l=(a.get("lastname") or app_["lastname"])[:64],
-            p=(a.get("phone") or None), e=(a.get("email") or None), now=utcnow(), id=app_["driverid"])
+            p=(a.get("phone") or None), e=(a.get("email") or None),
+            a1=(a.get("address1") or None), a2=(a.get("apt") or None), city=(a.get("city") or None),
+            st=(a.get("state") or None), zip=(a.get("zip") or None),
+            en=(a.get("emergencyname") or None), ep=(a.get("emergencyphone") or None),
+            now=utcnow(), id=app_["driverid"])
     if body.step == 2:
         # The license they hold now - the most recently issued of the ones listed - is what a trip is
         # judged against, so it is kept on the driver rather than only inside the application.

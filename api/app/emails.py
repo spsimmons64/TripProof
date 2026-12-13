@@ -488,6 +488,89 @@ def tester_welcome() -> tuple[str, str, str]:
     return subject, html, text
 
 
+TESTER_LINK = "https://tripproofonline.com/#apply"
+
+
+def campaign_link(url: str, campaign: str) -> str:
+    """A link to the public site tagged with the campaign it went out in, so the admin's Website
+    Visitors page counts the visit as Email, on that campaign's row."""
+    from urllib.parse import quote
+    base, _, anchor = url.partition("#")
+    tag = f"utm_source=email&utm_medium=email&utm_campaign={quote(campaign.strip().lower().replace(' ', '-'))}"
+    return f"{base}{'&' if '?' in base else '?'}{tag}{'#' + anchor if anchor else ''}"
+
+
+def tester_invitation(*, company: str, area: str, campaign: str = "tester-invitation") -> tuple[str, str, str]:
+    """An introduction to an NEMT company we found, inviting it to beta test. Sent by Shawn Simmons,
+    so replies reach a person."""
+    link, home = campaign_link(TESTER_LINK, campaign), campaign_link("https://tripproofonline.com/", campaign)
+    subject = "NEMT dispatch, compliance and billing in one system - beta testers wanted"
+    jobs = [
+        ("Dispatch", "Book, assign and run the day from one board, with Auto Assign for the day's trips."),
+        ("Compliance", "Every driver and vehicle file checked the day of the trip. A driver who stops "
+                       "being qualified cannot be assigned, and dispatch is told why."),
+        ("Driver App", "The driver's phone records the trip as it happens: aboard, dropped off, GPS miles "
+                       "and the passenger's signature."),
+        ("Billing", "Priced from your fee schedules, batched to your brokers and tracked until paid."),
+    ]
+    rows = "".join(
+        f"""<tr><td width="4" bgcolor="{ORANGE}" style="background:{ORANGE};width:4px;font-size:0;line-height:0">&nbsp;</td>
+            <td style="padding:10px 0 10px 14px;font-family:{FONT};font-size:15px;line-height:1.5;color:{INK}">
+              <strong style="color:{TEAL_DARK}">{escape(k)}</strong><br>{escape(v)}</td></tr>
+            <tr><td colspan="2" height="8" style="font-size:0;line-height:0">&nbsp;</td></tr>"""
+        for k, v in jobs)
+    body = (
+        p(f"Hello {escape(company)} team,")
+        + p("I'm Shawn Simmons with TripProof Online. Before TripProof opens to everyone, we are looking for "
+            f"a few transport companies in the {escape(area)} area to run it on real days.")
+        + p("Most NEMT companies run dispatch in one place, driver files in another and billing in a third. "
+            "TripProof does all four in one system, so the trip and the proof of it are the same record:")
+        + f"""<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="margin:4px 0 14px">{rows}</table>"""
+        + p("<strong>What you get:</strong> early use of all four, a direct line to the people building it, "
+            "and your brokers' rules and your workflow built in.")
+        + p("<strong>What we ask:</strong> run real trips through it, tell us what gets in the way, and join "
+            "a short call every couple of weeks while we test.")
+        + button("Become A Tester", link)
+        + p("Or simply reply to this email and I will set up a time to show you TripProof in action.", small=True)
+    )
+    sign = f"""<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%"
+      style="margin-top:26px;border-top:1px solid #e6e1dc">
+  <tr><td style="padding-top:22px;font-family:{FONT};font-size:15px;line-height:1.5;color:{INK}">
+    <strong>Shawn Simmons</strong><br>TripProof Online<br>
+    <a href="mailto:shawn.simmons@tripproofonline.com" style="color:{TEAL}">shawn.simmons@tripproofonline.com</a><br>
+    <a href="{home}" style="color:{TEAL}">https://tripproofonline.com</a><br><br>
+    <em>Every Trip. Proven.</em>
+  </td></tr>
+  <tr><td style="padding-top:14px">
+    <img src="cid:{LOGO_CID}" width="{LOGO_WIDTH}" height="{LOGO_HEIGHT}" alt="TripProof"
+         style="display:block;width:{LOGO_WIDTH}px;height:{LOGO_HEIGHT}px;border:0;outline:none;text-decoration:none">
+  </td></tr>
+</table>"""
+    html = layout(preheader=f"We are looking for {area} NEMT companies to run TripProof on real days before it opens.",
+                  heading="Every Trip. Proven.", body=body, sign=sign, replies=True,
+                  footer_note=f"You are receiving this because {escape(company)} is listed as an NEMT provider in "
+                              f"the {escape(area)} area. Reply &ldquo;unsubscribe&rdquo; and we will not email you again.")
+    text = "\n\n".join([
+        f"Hello {company} team,",
+        "I'm Shawn Simmons with TripProof Online. Before TripProof opens to everyone, we are looking for a few "
+        f"transport companies in the {area} area to run it on real days.",
+        "Most NEMT companies run dispatch in one place, driver files in another and billing in a third. "
+        "TripProof does all four in one system, so the trip and the proof of it are the same record:",
+        "\n".join(f"  {k}: {v}" for k, v in jobs),
+        "What you get: early use of all four, a direct line to the people building it, and your brokers' "
+        "rules and your workflow built in.",
+        "What we ask: run real trips through it, tell us what gets in the way, and join a short call every "
+        "couple of weeks while we test.",
+        f"Become a tester: {link}",
+        "Or simply reply to this email and I will set up a time to show you TripProof in action.",
+        "Shawn Simmons\nTripProof Online\nshawn.simmons@tripproofonline.com\nhttps://tripproofonline.com",
+        "Every Trip. Proven.",
+        f"You are receiving this because {company} is listed as an NEMT provider in the {area} area. "
+        "Reply \"unsubscribe\" and we will not email you again.",
+        CONFIDENTIALITY])
+    return subject, html, text
+
+
 def application_received(*, name: str, accountname: str) -> tuple[str, str, str]:
     """To the driver, the moment they submit: we have it, and here is what happens next."""
     first = (name or "").split(" ")[0].title() or "there"

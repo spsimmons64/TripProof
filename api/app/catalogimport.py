@@ -81,6 +81,76 @@ NEED_IS = {
 }
 
 
+# Facts a file names that TripProof already knows under another name. `{jur}` is the rule's own
+# state: a Georgia Medicaid rule reaches a company carrying Georgia Medicaid, and dispatch already
+# judges each trip against the rules of the states it is in.
+FACT_ALIASES = {
+    "trip.medicaid_state": {"fact": "company.medicaidstates", "has": "{jur}"},
+    "trip.uses_georgia_roads": {"fact": "company.operatingstates", "has": "{jur}"},
+    "trip.operates_in_florida": {"fact": "company.operatingstates", "has": "{jur}"},
+    "trip.crosses_state_line": {"fact": "operation.interstate", "is": True},
+    "trip.wheelchair_passenger": {"fact": "vehicle.lift", "is": True},
+    "operation.fl_14_90_applicable": {"fact": "company.fdot1490", "is": True},
+    "company.39019T_applicability": {"fact": "reach.fmcsr", "is": True},
+    "company.part382_designated_supervisors": {"fact": "reach.part382", "is": True},
+    "company.part387_for_hire_covered": {"fact": "reach.authority", "is": True},
+    "company.medicaid_disclosing_entity": {"all": [{"fact": "company.medicaid", "is": True},
+                                                   {"fact": "company.billsdirect", "is": True}]},
+    "company.npi_eligible": {"fact": "company.billsdirect", "is": True},
+    # Operations questions (migration 417), each asked only where its state is carried.
+    "operation.fl_ctc_coordinated": {"fact": "operation.fl_ctc_coordinated", "is": True},
+    "company.contracted_through_transportation_coordinator": {"fact": "operation.fl_ctc_coordinated", "is": False},
+    "company.fl_ahca_enrollment_required": {"fact": "company.fl_ahca_enrolled", "is": True},
+    "company.fl_transportation_enrollment_specialty": {"fact": "company.fl_ahca_specialty_bond", "is": True},
+    "company.fl_local_license_required": {"fact": "company.fl_local_license_required", "is": True},
+    "company.fl_local_td_service_plan": {"fact": "company.fl_local_td_plan_rules", "is": True},
+    "company.is_tnc_under_627748": {"fact": "company.fl_tnc", "is": True},
+    "company.ga_passenger_carrier_certificate_required": {"fact": "company.ga_passenger_carrier", "is": True},
+    "company.ga_broker_approved_alternate_training": {"fact": "company.ga_broker_alternate_training", "is": False},
+    "company.ga_dhs_direct_transport_contract": {"fact": "company.ga_dhs_contract", "is": True},
+    "company.fta_part655_covered": {"fact": "company.fta_part655", "is": True},
+    "company.contracts_business_associates": {"fact": "company.business_associates", "is": True},
+}
+
+# A file's flag that a source still has to be checked by a person. Not a fact anything can answer:
+# the rule loads as a draft carrying the flag, and the person approving it does the check.
+CHECK_FIRST = {
+    "ga_medicaid_current_manual_confirmed":
+        "Quoted from the July 2022 Georgia NEMT manual. Confirm the wording against the October 2026 manual before approving.",
+    "rule.ga_40_5_122_effective_date_verified":
+        "Confirm the effective date of O.C.G.A. 40-5-122 before approving.",
+    "ga_approved_mvr_source":
+        "The 2022 manual names the Georgia State Patrol for the driving record; confirm the 2026 manual's accepted source before approving.",
+    "company.ga_broker_training_refresh":
+        "The manual sets no fixed refresher interval; set the renewal from the broker's own standard before approving.",
+}
+
+# Facts only TripProof cannot answer yet, for want of a feature: hours of service for transit buses,
+# bus and taxicab classification, residency. A rule needing one waits.
+CANNOT_YET = {
+    "driver.florida_resident", "driver.projected_24h_driving_hours", "driver.projected_24h_on_duty_hours",
+    "driver.seven_day_duty_hours_and_restart", "driver.last_qualifying_off_duty_period",
+    "driver.part382_prior_testing_exception", "fleet.highest_passenger_capacity",
+    "company.operates_cmv_seven_days", "company.part387_exception_or_transit_grant",
+    "vehicle.is_taxicab", "vehicle.is_nonpublic_sector_bus", "vehicle.is_bus_or_truck",
+    "vehicle.is_bus_with_pushout_windows_or_emergency_doors", "vehicle.passenger_endorsement_required",
+    "driver.qualified_bus_vehicle_types", "vehicle.fl_pip_security_required",
+    "vehicle.fl_insurance_proof_statute_applies",
+}
+
+# Decided on each trip - the member's eligibility, medical necessity, escorts and mode (the broker's
+# call before the trip reaches the provider), or the driver's own conduct on the trip (load, seats,
+# assistance at pickup). Neither is a standing requirement on a driver, vehicle or company file, so
+# neither is loaded as one.
+BROKER_DECIDES = "decided on each trip, not a standing requirement on the driver, vehicle or company file"
+
+
+def _recorded(rid: str) -> str:
+    """The recorded proof for one requirement: the office records it done, with the date and,
+    where there is one, the document. A credential type of its own, named after the requirement."""
+    return "credential:REC_" + re.sub(r"[^A-Z0-9]", "_", rid.upper())
+
+
 # --------------------------------------------------------------------------------------------------
 # 1. Shape
 # --------------------------------------------------------------------------------------------------
@@ -95,8 +165,38 @@ def check_shape(doc: dict) -> list[str]:
 # 2. Citations
 # --------------------------------------------------------------------------------------------------
 def _fetch(url: str) -> str:
-    return subprocess.run(["curl", "-sL", "--compressed", "-A", "Mozilla/5.0", "--max-time", "60", url],
-                          capture_output=True, text=True).stdout
+    """The page as text. State sources are not all UTF-8, and some are PDFs (a Medicaid handbook,
+    a rule chapter): those are read for their text, so a quote from one can be checked too."""
+    got = subprocess.run(["curl", "-sL", "--compressed", "-A", "Mozilla/5.0", "--max-time", "90", url],
+                         capture_output=True).stdout
+    # A Florida Administrative Code rule page is its history; the rule's text is the Word file it
+    # links to first (the version in force).
+    if "flrules.org/gateway/ruleno.asp" in url.lower():
+        m = re.search(rb'href="(/gateway/readFile\.asp\?[^"]+)"', got)
+        if m:
+            return got.decode("cp1252", "replace") + " " + _fetch(
+                "https://flrules.org" + html.unescape(m.group(1).decode()))
+    if got[:8] == b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1":
+        # A Word 97 file. Its text sits in the file as plain 8-bit or UTF-16 runs; both readings
+        # are kept, and a quote is matched on its letters and digits, so the binary around it does
+        # not matter.
+        # Only the readable runs, and no angle brackets: a stray "<" in the binary would otherwise
+        # be read as the start of a tag and take the text after it with it.
+        readable = lambda t: re.sub(r"[^\x20-\x7e -ɏ‘-”\n]+", " ", t).replace("<", " ").replace(">", " ")  # noqa: E731
+        return readable(got.decode("cp1252", "replace")) + " " + readable(got.decode("utf-16-le", "replace"))
+    if got[:5] == b"%PDF-":
+        try:
+            import io
+            from pypdf import PdfReader
+            return "\n".join((p.extract_text() or "") for p in PdfReader(io.BytesIO(got)).pages)
+        except Exception:  # noqa: BLE001 - an unreadable PDF is "could not be fetched", not a crash
+            return ""
+    for enc in ("utf-8", "cp1252"):
+        try:
+            return got.decode(enc)
+        except UnicodeDecodeError:
+            continue
+    return got.decode("latin-1")
 
 
 def _official_url(url: str) -> str:
@@ -134,6 +234,24 @@ def _norm(t: str) -> str:
     return re.sub(r"\s+", " ", t).strip().lower()
 
 
+BLOCKED = "not checked: the official site refuses automated reading"
+CHECK_BY_HAND = ("Citation not checked automatically: the official site refuses automated reading. "
+                 "Check the quote against the source by hand before approving.")
+
+
+def _across_a_break(want: str, flat: str) -> bool:
+    """The quote, whole, but for one interruption of a few hundred characters - a PDF's running
+    header or footer where the quoted sentence crosses a page."""
+    if len(want) < 40:
+        return False
+    for cut in range(len(want) - 10, max(int(len(want) * 0.5), 20) - 1, -1):
+        at = flat.find(want[:cut])
+        if at >= 0:
+            rest = want[cut:]
+            return rest in flat[at + cut: at + cut + 400 + len(rest)]
+    return False
+
+
 def check_citations(reqs: list[dict]) -> dict[str, str]:
     """id -> "verified", or why not. A quote must appear word for word in the official text."""
     cache: dict[str, str] = {}
@@ -151,10 +269,15 @@ def check_citations(reqs: list[dict]) -> dict[str, str]:
         if src not in cache:
             cache[src] = _norm(_fetch(src))
         page, quote = cache[src], _norm(r["citation_text"])
-        if not page:
-            out[r["id"]] = "the official text could not be fetched"
-        elif quote in page or re.sub(r"[^a-z0-9]", "", quote) in re.sub(r"[^a-z0-9]", "", page):
+        flat, want = re.sub(r"[^a-z0-9]", "", page), re.sub(r"[^a-z0-9]", "", quote)
+        if not page or (len(page) < 600 and re.search(r"\b(403|401|429)\b|forbidden|access denied", page)):
+            # Some official sites (Georgia's rules site, Justia) refuse any automated reading. The
+            # requirement is still loaded, as a draft, with the check left to the person approving it.
+            out[r["id"]] = BLOCKED
+        elif quote in page or want in flat:
             out[r["id"]] = "verified"
+        elif _across_a_break(want, flat):
+            out[r["id"]] = "verified (the quote runs across a page break)"
         else:
             out[r["id"]] = "the quoted text does not appear in the official text"
     return out
@@ -211,26 +334,66 @@ def _evidence(ev: dict, known: dict) -> tuple[str | None, str | None]:
 def translate(r: dict, known: dict) -> dict:
     category = "FMCSA_DOT" if FMCSA_PARTS.match(r["citation"]) else CATEGORY[r["category"]]
     condition = r["applies_when"]
-    waiting, linked = [], []
+    jur = (r.get("jurisdiction") or "US").upper()
+    waiting, linked, notes, setaside = [], [], [], None
     source, why = _evidence(r["evidence"], known)
+    if r["evidence"]["type"] == "other":
+        # Anything the file describes rather than names is a record the office keeps.
+        source, why = _recorded(r["id"]), None
+        linked.append(f"evidence -> recorded proof {source.split(':', 1)[1]}")
     if why:
         waiting.append(why)
+
+    def require(cond):
+        nonlocal condition
+        condition = cond if condition is None else {"all": [condition, cond]}
+
     for n in r.get("needs") or []:
-        hit = NEED_IS.get(n["name"])
-        if not hit:
-            waiting.append(f'{n["kind"]} {n["name"]}: {n["why"]}')
+        name = n["name"]
+        if name in FACT_ALIASES:
+            cond = json.loads(json.dumps(FACT_ALIASES[name]).replace("{jur}", jur))
+            linked.append(f"{name} -> {json.dumps(cond)}")
+            require(cond)
             continue
-        kind, what = hit
-        linked.append(f'{n["name"]} -> {json.dumps(what) if kind == "fact" else what}')
-        if kind == "fact":
-            condition = what if condition is None else {"all": [condition, what]}
-        elif source is None or source != what:
-            source = what
+        if name in CHECK_FIRST:
+            notes.append(CHECK_FIRST[name])
+            continue
+        hit = NEED_IS.get(name)
+        if hit:
+            kind, what = hit
+            linked.append(f'{name} -> {json.dumps(what) if kind == "fact" else what}')
+            if kind == "fact":
+                require(what)
+            elif source is None or source != what:
+                source = what
+                waiting = [w for w in waiting if not w.startswith("new evidence type")
+                           and not w.startswith("no way yet")]
+            continue
+        if n["kind"] == "fact" and name.startswith("trip."):
+            setaside = setaside or f"{name}: {BROKER_DECIDES}"
+            continue
+        if n["kind"] == "fact" and name in CANNOT_YET:
+            waiting.append(f"fact {name}: {n['why']}")
+            continue
+        # Whatever else the file says has to be established - a status, an inventory, a review of
+        # the driver's history - is established by somebody looking and recording that they did.
+        notes.append(f"Confirm: {n['why'].rstrip('.')}.")
+        if not source:
+            source = _recorded(r["id"])
+            linked.append(f"{name} -> recorded proof {source.split(':', 1)[1]}")
             waiting = [w for w in waiting if not w.startswith("new evidence type")
-                       and not w.startswith("no way yet")]
+                       and not w.startswith("no way yet") and not w.startswith("no policy template")]
+    # A policy TripProof has no template for is the company's own document, filed under its name:
+    # the engine reads a policy that has not been adopted as a document of the same code.
+    if any(w.startswith("no policy template") for w in waiting):
+        source = f"credential:{r['evidence']['policy']}"
+        waiting = [w for w in waiting if not w.startswith("no policy template")]
+        linked.append(f"policy {r['evidence']['policy']} -> the company's own document")
     programs = r["programs"]
     if programs and len(programs) > 1:
-        waiting.append("more than one program; the engine holds one program per rule")
+        # One program per rule in the engine: a rule several programs ask for reaches them all.
+        notes.append(f"Asked by {', '.join(programs)}.")
+        programs = None
     v = r["validity"]
     rule = {
         "code": r["id"], "qualificationcode": r["qualification"], "name": r["name"],
@@ -248,9 +411,13 @@ def translate(r: dict, known: dict) -> dict:
         "blocking": 1 if r["on_failure"] == "block" else 0,
         "enforcement": "hr" if r["on_failure"] == "track" and r["subject"] == "driver" else "dispatch",
         "effectivefrom": r["effective_from"], "effectiveto": r.get("effective_to"),
-        "legalreview": "draft", "note": (r.get("notes") or "")[:512] or None,
+        "legalreview": "draft",
+        "note": " ".join(x for x in (*dict.fromkeys(notes), r.get("notes") or "") if x)[:512] or None,
     }
-    return {"rule": rule, "waiting": waiting, "linked": linked}
+    # Hyphens, never em or en dashes, in anything TripProof shows.
+    rule = {k: (v.replace("\u2014", "-").replace("\u2013", "-") if isinstance(v, str) else v)
+            for k, v in rule.items()}
+    return {"rule": rule, "waiting": waiting, "linked": linked, "setaside": setaside}
 
 
 # --------------------------------------------------------------------------------------------------
@@ -284,7 +451,7 @@ def compare(conn: Connection, translated: list[dict]) -> dict:
                legalreview, recurrence, duestage, qualificationcode
         FROM compliancerules
         WHERE accountid IS NULL AND effectiveto IS NULL AND jurisdiction IN ({marks})
-          AND authoritycategory IN ('MEDICAID', 'FEDERAL_NEMT', 'FMCSA_DOT')
+          AND authoritycategory IN ('MEDICAID', 'FEDERAL_NEMT', 'FMCSA_DOT', 'STATE_NEMT')
     """, **{f"j{i}": p for i, p in enumerate(places)})
     special = _coded_in_app({c["code"] for c in current})
 
@@ -381,7 +548,7 @@ def load(conn: Connection, report: dict, sources: dict[str, dict], by: str | Non
         if not one(conn, "SELECT 1 AS x FROM qualificationcatalog WHERE code = :c", c=r["qualificationcode"]):
             run(conn, """INSERT INTO qualificationcatalog (code, name, area, subject, sortorder)
                          VALUES (:c, :n, :a, :s, 900)""",
-                c=r["qualificationcode"], n=req["name"][:128],
+                c=r["qualificationcode"], n=r["name"][:128],
                 a=QUALIFICATION_AREA.get(r["qualificationcode"][:3], "licensing"), s=r["subject"])
         source = r["evidencesource"] or ""
         if source.startswith("credential:"):
@@ -390,7 +557,7 @@ def load(conn: Connection, report: dict, sources: dict[str, dict], by: str | Non
                 ev = req["evidence"]
                 run(conn, """INSERT INTO credentialtypes (recordid, accountid, code, name, subject, active)
                              VALUES (:i, NULL, :c, :n, :s, 1)""",
-                    i=newid(), c=code, n=(ev.get("credential_name") or req["name"])[:128], s=r["subject"])
+                    i=newid(), c=code, n=(ev.get("credential_name") or r["name"]).replace("\u2014", "-").replace("\u2013", "-")[:128], s=r["subject"])
         replaces = t["replaces"][0] if t["replaces"] else None
         run(conn, """
             INSERT INTO compliancerules
@@ -458,6 +625,13 @@ def run_import(conn: Connection, paths: list[str], verify: bool = True) -> dict:
         docs.append({"file": Path(p).name, "title": doc.get("title"), "requirements": len(doc.get("requirements", [])),
                      "shape_errors": errs})
         reqs += doc.get("requirements", []) if not errs else []
+    # A state's files number their own rules (ST-DRV-004 in Florida and in Georgia), and the id
+    # becomes the rule's code, so a state rule carries its state: FL-ST-DRV-004. Federal ids (US)
+    # are already unique and stay as written.
+    for r in reqs:
+        jur = (r.get("jurisdiction") or "US").upper()
+        if jur != "US" and not r["id"].startswith(f"{jur}-"):
+            r["id"] = f"{jur}-{r['id']}"
     ids = [r["id"] for r in reqs]
     dupes = {i for i in ids if ids.count(i) > 1}
     for i in dupes:
@@ -472,12 +646,17 @@ def run_import(conn: Connection, paths: list[str], verify: bool = True) -> dict:
     for r in reqs:
         if r["id"] in dupes:
             continue
-        if cited[r["id"]] not in ("verified", "not checked"):
+        if not (cited[r["id"]].startswith("verified") or cited[r["id"]] in ("not checked", BLOCKED)):
             refused.append({"id": r["id"], "citation": r["citation"], "why": cited[r["id"]]})
             continue
         t = translate(r, known)
+        if cited[r["id"]] == BLOCKED:
+            t["rule"]["note"] = " ".join(x for x in (CHECK_BY_HAND, t["rule"].get("note")) if x)
         t["id"], t["citation_check"] = r["id"], cited[r["id"]]
         translated.append(t)
+    setaside = [{"id": t["id"], "name": t["rule"]["name"], "why": t["setaside"]}
+                for t in translated if t.get("setaside")]
+    translated = [t for t in translated if not t.get("setaside")]
     compared = compare(conn, translated)
     ready = [t for t in translated if not t["waiting"]]
     waiting = [t for t in translated if t["waiting"]]
@@ -488,7 +667,7 @@ def run_import(conn: Connection, paths: list[str], verify: bool = True) -> dict:
         "sources": {r["id"]: r for r in reqs},
         "files": docs,
         "totals": {"requirements": len(reqs), "ready": len(ready), "waiting": len(waiting),
-                   "refused": len(refused), "orphans": len(compared["orphans"])},
-        "ready": ready, "waiting": waiting, "refused": refused,
+                   "setaside": len(setaside), "refused": len(refused), "orphans": len(compared["orphans"])},
+        "ready": ready, "waiting": waiting, "setaside": setaside, "refused": refused,
         "orphans": compared["orphans"], "new_credential_types": new_credentials,
     }

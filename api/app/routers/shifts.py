@@ -27,39 +27,47 @@ def _clock(t) -> str:
 
 
 @router.get("/shifts")
-def the_day(day: date, user: dict = Depends(current_user), conn: Connection = Depends(get_conn)):
+def the_day(day: date, base: str | None = None, user: dict = Depends(current_user),
+            conn: Connection = Depends(get_conn)):
     """One day: its shifts, every trip leg each driver already has, the company's hours that day,
-    and the drivers and vehicles that could be put on a shift."""
+    and the drivers and vehicles that could be put on a shift - of the base asked for, or every
+    base the login dispatches."""
     acct = user["accountid"]
-    held = rows(conn, """
+    from app import bases as basesmod
+    showing = basesmod.chosen(conn, user, base)
+    dclause, dparams = basesmod.unit_filter(showing, "d")
+    vclause, vparams = basesmod.unit_filter(showing, "v")
+    held = rows(conn, f"""
         SELECT s.recordid, s.driverid, s.vehicleid, s.startsat, s.endsat, s.oncall, s.source, s.reasons,
                TRIM(CONCAT(d.firstname, ' ', d.lastname)) AS drivername, d.phone, v.externalid AS vehiclename,
                TRIM(CONCAT(COALESCE(v.make, ''), ' ', COALESCE(v.model, ''))) AS vehicledescr
         FROM dayshifts s JOIN drivers d ON d.recordid = s.driverid
         JOIN vehicles v ON v.recordid = s.vehicleid
-        WHERE s.accountid = :a AND s.workday = :w
+        WHERE s.accountid = :a AND s.workday = :w AND {dclause}
         ORDER BY d.lastname, d.firstname, v.externalid
-    """, a=acct, w=day)
+    """, a=acct, w=day, **dparams)
     for s in held:
         s["startsat"], s["endsat"] = _clock(s["startsat"]), _clock(s["endsat"])
         s["reasons"] = json.loads(s["reasons"]) if s["reasons"] else []
-    legs = rows(conn, """
+    legs = rows(conn, f"""
         SELECT l.recordid AS legid, l.driverid, l.pickupat, l.dropoffat, l.executionstate,
                l.outcomestate, t.externalid, t.passenger, v.externalid AS vehiclename
         FROM triplegs l JOIN trips t ON t.recordid = l.tripid AND t.deleted IS NULL
+        JOIN drivers d ON d.recordid = l.driverid
         LEFT JOIN vehicles v ON v.recordid = l.vehicleid
-        WHERE l.accountid = :a AND l.driverid IS NOT NULL AND DATE(l.pickupat) = :w
+        WHERE l.accountid = :a AND l.driverid IS NOT NULL AND DATE(l.pickupat) = :w AND {dclause}
         ORDER BY l.pickupat
-    """, a=acct, w=day)
-    drivers = rows(conn, """
-        SELECT recordid AS driverid, TRIM(CONCAT(firstname, ' ', lastname)) AS name, phone
-        FROM drivers WHERE accountid = :a AND deleted IS NULL AND stub = 0 AND status = 'hired'
-        ORDER BY lastname, firstname
-    """, a=acct)
-    vehicles = rows(conn, """
-        SELECT recordid AS vehicleid, externalid AS name FROM vehicles
-        WHERE accountid = :a AND deleted IS NULL AND stub = 0 ORDER BY externalid
-    """, a=acct)
+    """, a=acct, w=day, **dparams)
+    drivers = rows(conn, f"""
+        SELECT d.recordid AS driverid, TRIM(CONCAT(d.firstname, ' ', d.lastname)) AS name, d.phone
+        FROM drivers d WHERE d.accountid = :a AND d.deleted IS NULL AND d.stub = 0 AND d.status = 'hired' AND {dclause}
+        ORDER BY d.lastname, d.firstname
+    """, a=acct, **dparams)
+    vehicles = rows(conn, f"""
+        SELECT v.recordid AS vehicleid, v.externalid AS name FROM vehicles v
+        WHERE v.accountid = :a AND v.deleted IS NULL AND v.stub = 0 AND {vclause} ORDER BY v.externalid
+    """, a=acct, **vparams)
+    mine = {d["driverid"] for d in drivers} | {s["driverid"] for s in held}
     # When each driver's phone last said where they were (UTC), for the GPS line under their name.
     gps = {d: str(w["when"]) for d, w in dispatch._last_seen(conn, acct).items()}
     # Who is out some of this day - sick, sent home, at an appointment until three - and when: their
@@ -75,7 +83,7 @@ def the_day(day: date, user: dict = Depends(current_user), conn: Connection = De
                "drivername": o["drivername"], "vehiclename": o["vehiclename"], "phone": o["phone"],
                "startsat": f"{o['startsat']:%H:%M}", "endsat": f"{o['endsat']:%H:%M}",
                "until": f"{plan.as_time(o['untilat']):%H:%M}" if o["untilat"] is not None else None}
-              for o in plan.on_call(conn, acct, day)]
+              for o in plan.on_call(conn, acct, day) if showing is None or o["driverid"] in mine]
     return {"day": day, "shifts": held, "legs": legs, "drivers": drivers, "vehicles": vehicles,
             "hours": company_hours(conn, acct, day), "gps": gps, "out": out, "oncall": oncall}
 
@@ -405,6 +413,7 @@ def save_plan(body: PlanIn, request: Request, user: dict = Depends(editor),
 class CrewIn(BaseModel):
     day: date
     driverids: list[str] = []
+    base: str | None = None     # the base being dispatched: only its drivers are ticked or unticked
 
 
 # What refuses every trip, in any vehicle, for any payer: not something a vehicle or a contract adds.
@@ -422,10 +431,13 @@ def _stopped(conn: Connection, acct: str, driverid: str) -> str | None:
 
 
 @router.get("/dispatch/crew")
-def crew(day: date, user: dict = Depends(current_user), conn: Connection = Depends(get_conn)):
-    """Every hired driver, and whether they are driving today: as ticked already this morning, or -
-    nothing ticked yet - everybody not out."""
+def crew(day: date, base: str | None = None, user: dict = Depends(current_user),
+         conn: Connection = Depends(get_conn)):
+    """Every hired driver of the base being dispatched, and whether they are driving today: as
+    ticked already this morning, or - nothing ticked yet - everybody not out."""
     acct = user["accountid"]
+    from app import bases as basesmod
+    dclause, dparams = basesmod.unit_filter(basesmod.chosen(conn, user, base), "d")
     hours = company_hours(conn, acct, day) or {}
     at = datetime.combine(day, plan.as_time(hours.get("open") or "08:00"))
     away = dispatch._unavailable(conn, acct, at)["drivers"]
@@ -433,10 +445,11 @@ def crew(day: date, user: dict = Depends(current_user), conn: Connection = Depen
         SELECT s.driverid, v.externalid AS vehiclename FROM dayshifts s JOIN vehicles v ON v.recordid = s.vehicleid
         WHERE s.accountid = :a AND s.workday = :w AND s.driverid IS NOT NULL
     """, a=acct, w=day)}
-    drivers = rows(conn, """
-        SELECT recordid AS driverid, TRIM(CONCAT(firstname, ' ', lastname)) AS name FROM drivers
-        WHERE accountid = :a AND deleted IS NULL AND stub = 0 AND status = 'hired' ORDER BY lastname, firstname
-    """, a=acct)
+    drivers = rows(conn, f"""
+        SELECT d.recordid AS driverid, TRIM(CONCAT(d.firstname, ' ', d.lastname)) AS name FROM drivers d
+        WHERE d.accountid = :a AND d.deleted IS NULL AND d.stub = 0 AND d.status = 'hired' AND {dclause}
+        ORDER BY d.lastname, d.firstname
+    """, a=acct, **dparams)
     for d in drivers:
         d["out"] = away.get(d["driverid"])
         d["stopped"] = _stopped(conn, acct, d["driverid"])
@@ -459,8 +472,13 @@ def set_crew(body: CrewIn, request: Request, user: dict = Depends(editor), conn:
         if why:
             who = row(conn, "SELECT TRIM(CONCAT(firstname, ' ', lastname)) AS n FROM drivers WHERE recordid = :d AND accountid = :a", d=d, a=acct)
             raise HTTPException(409, f"{((who or {}).get('n') or 'That driver').title()} is not eligible to drive today.")
-    held = rows(conn, "SELECT recordid, driverid FROM dayshifts WHERE accountid = :a AND workday = :w "
-                      "AND driverid IS NOT NULL", a=acct, w=body.day)
+    # Only the drivers of the bases being dispatched: a VA dispatcher's list says nothing about who
+    # is driving in Florida.
+    from app import bases as basesmod
+    dclause, dparams = basesmod.unit_filter(basesmod.chosen(conn, user, body.base), "d")
+    held = rows(conn, f"""SELECT s.recordid, s.driverid FROM dayshifts s JOIN drivers d ON d.recordid = s.driverid
+                          WHERE s.accountid = :a AND s.workday = :w AND s.driverid IS NOT NULL AND {dclause}""",
+                a=acct, w=body.day, **dparams)
     for s in held:
         if s["driverid"] in keep:
             continue

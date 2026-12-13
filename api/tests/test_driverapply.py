@@ -56,6 +56,9 @@ def test_application_end_to_end(client, appl):
     # Steps 1-3 keep their answers, and step 1 feeds the driver record.
     client.put("/api/driverapply/session/step", headers=h(token), json={
         "step": 1, "answers": {"firstname": "Dana", "lastname": "Reed", "phone": "8135550111",
+                               "address1": "1915 SCHLOTTER CIRCLE", "apt": "4B", "city": "HOLIDAY",
+                               "state": "FL", "zip": "34690", "emergencyname": "PAT REED",
+                               "emergencyphone": "8135550112",
                                "employment": [{"employer": "Bay Transit", "from": "2023-01", "to": "2025-06"},
                                               {"employer": "Out of work", "from": "2025-06", "to": "2025-08", "gap": True}],
                                "everdenied": True, "deniedreason": "Suspended 2019, unpaid ticket"}})
@@ -67,6 +70,9 @@ def test_application_end_to_end(client, appl):
     assert len(state["data"]["steps"]["1"]["employment"]) == 2
     with appl["db"].connect() as conn:
         assert conn.execute(text("SELECT licensenumber FROM drivers WHERE lastname = 'Reed'")).scalar() == "R123456789"
+        home = conn.execute(text("SELECT address1, address2, city, state, zip, emergencyname, emergencyphone "
+                                 "FROM drivers WHERE lastname = 'Reed'")).one()
+        assert tuple(home) == ("1915 SCHLOTTER CIRCLE", "4B", "HOLIDAY", "FL", "34690", "PAT REED", "8135550112")
 
     # A file goes to encrypted storage; the application only remembers which document it is.
     up = client.post("/api/driverapply/session/upload", headers=h(token),
@@ -232,3 +238,17 @@ def test_resume_where_they_left_off(client, appl):
     assert back["state"] == "resume" and back["step"] == 2 and back["firstname"] == "Sam"
     state = client.get("/api/driverapply/session/state", headers=h(back["token"])).json()
     assert state["data"]["steps"]["1"]["city"] == "Tampa"
+
+
+def test_app_invitation_only_for_hired_drivers(client, appl):
+    from sqlalchemy import text
+    token = client.post("/api/auth/login", json={"email": "owner@applytest.test",
+                                                 "password": "correct horse battery"}).json()["token"]
+    import uuid
+    d = str(uuid.uuid4())
+    with appl["db"].begin() as conn:
+        conn.execute(text("""INSERT INTO drivers (recordid, accountid, drivernumber, firstname, lastname, status, email)
+                             VALUES (:d, :a, 99001, 'PAT', 'PENDING', 'pending', 'pat.pending@applytest.test')"""),
+                     {"d": d, "a": appl["accountid"]})
+    r = client.post(f"/api/drivers/{d}/appaccess", headers=h(token), json={})
+    assert r.status_code == 409 and "hired" in r.json()["detail"]

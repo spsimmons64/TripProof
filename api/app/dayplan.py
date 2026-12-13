@@ -88,9 +88,11 @@ def _place(lat, lng):
 
 def unassigned(conn: Connection, accountid: str, day: date) -> list[dict]:
     """The day's legs with nobody on them that auto assignment can place: a pickup time that day,
-    not canceled or closed, and work that is ours (not offered, not being handed back)."""
-    return rows(conn, """
-        SELECT l.recordid AS legid, l.pickupat, l.dropoffat, l.appointmentat, l.pickuplat, l.pickuplng,
+    not canceled or closed, and work that is ours (not offered, not being handed back). Each with
+    the base it belongs to."""
+    from app import bases as basesmod
+    return rows(conn, f"""
+        SELECT l.recordid AS legid, {basesmod.trip_base_sql('t')} AS baseid, l.pickupat, l.dropoffat, l.appointmentat, l.pickuplat, l.pickuplng,
                l.dropofflat, l.dropofflng, t.externalid, t.passenger, t.critical, t.brokerid,
                l.legnumber = 1 AND EXISTS (SELECT 1 FROM triplegs r WHERE r.tripid = l.tripid AND r.legnumber > 1
                    AND r.responsibility = 'unconfirmed' AND r.brokerstate IS NULL AND r.outcomestate IS NULL) AS undecided,
@@ -105,22 +107,31 @@ def unassigned(conn: Connection, accountid: str, day: date) -> list[dict]:
     """, a=accountid, d=day)
 
 
-def propose(conn: Connection, accountid: str, day: date, only: set[str] | None = None) -> list[dict]:
-    """`only` is the trips the dispatcher ticked; the rest are left for them to place by hand."""
-    legs = [l for l in unassigned(conn, accountid, day) if only is None or l["legid"] in only]
+def propose(conn: Connection, accountid: str, day: date, only: set[str] | None = None,
+            bases: list[str] | None = None) -> list[dict]:
+    """`only` is the trips the dispatcher ticked; the rest are left for them to place by hand.
+    `bases` is the bases the dispatcher is planning (None: every base). A trip is only ever given
+    a driver of its own base."""
+    from app import bases as basesmod
+    legs = [l for l in unassigned(conn, accountid, day) if (only is None or l["legid"] in only)
+            and (bases is None or l["baseid"] in bases)]
     if not legs:
         return []
     soon = localnow(dispatch.zone(conn, accountid)).replace(tzinfo=None) + DUE_SOON
     for l in legs:
         l["soon"] = l["pickupat"] <= soon
-    shifts = rows(conn, """
+    shifts = rows(conn, f"""
         SELECT s.driverid, s.vehicleid, s.startsat, s.endsat, s.oncall, v.externalid AS vehiclename,
+               {basesmod.unit_base_sql('d')} AS baseid,
                TRIM(CONCAT(d.firstname, ' ', d.lastname)) AS drivername
         FROM dayshifts s JOIN drivers d ON d.recordid = s.driverid
         JOIN vehicles v ON v.recordid = s.vehicleid
         WHERE s.accountid = :a AND s.workday = :w
     """, a=accountid, w=day) + plan.on_call(conn, accountid, day)
+    base_of_driver = {r["recordid"]: r["baseid"] for r in rows(conn, f"""
+        SELECT d.recordid, {basesmod.unit_base_sql('d')} AS baseid FROM drivers d WHERE d.accountid = :a""", a=accountid)}
     for s in shifts:
+        s["baseid"] = s.get("baseid") or base_of_driver.get(s["driverid"])
         s["from"], s["to"] = plan.span(day, s["startsat"], s["endsat"])
 
     # Each driver's day so far: the trips they already have, which the new ones must fit between.
@@ -145,6 +156,7 @@ def propose(conn: Connection, accountid: str, day: date, only: set[str] | None =
     def covering(leg: dict) -> list[dict]:
         """The shifts that hold the whole trip, pickup to drop-off."""
         return [s for s in shifts if s["from"] <= leg["pickupat"] and _ends(leg) <= s["to"]
+                and s["baseid"] == leg["baseid"]
                 and (not s["oncall"] or closes is None or leg["pickupat"] >= closes)]
 
     # What an assignment would say for each leg - only for the drivers on shift for it, each in

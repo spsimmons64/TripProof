@@ -18,7 +18,9 @@ import FleetMap from '../components/FleetMap.jsx'
 // and App.jsx adopts it here. A window with no session would land on the login page, which
 // is the kind of thing nobody notices until a demo.
 export default function MapWindow() {
-  const [where, error, reload] = useLoad(() => api.get('/company/map'), [])
+  // Which base the map is on (Company > Bases): '' opens on the first base this login dispatches.
+  const [base, setBase] = useState('')
+  const [where, error, reload] = useLoad(() => api.get(`/company/map${base ? `?base=${base}` : ''}`), [base])
   const [following, setFollowing] = useState(null)
   const [recentre, setRecentre] = useState(0)
   const [trouble, setTrouble] = useState(null)
@@ -41,6 +43,13 @@ export default function MapWindow() {
     <div className="mapwindow">
       <header>
         <h2>Current Driver Locations</h2>
+        {where?.bases?.length > 1 && (
+          <select className="mapfollow" aria-label="Base" value={base || where.showing}
+            onChange={(e) => { setFollowing(null); setBase(e.target.value); setRecentre((n) => n + 1) }}>
+            <option value="all">All Bases</option>
+            {where.bases.map((b) => <option key={b.recordid} value={b.recordid}>{b.name}</option>)}
+          </select>
+        )}
         {where?.drivers?.length > 0 && (
           <select className="mapfollow" value={following || ''}
             onChange={(e) => setFollowing(e.target.value || null)}>

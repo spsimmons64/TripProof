@@ -12,7 +12,7 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, Uplo
 from pydantic import BaseModel
 from sqlalchemy.engine import Connection
 
-from app import dayplan, dispatch, importer, phi, routing, sms, tripcheck
+from app import dayplan, dispatch, importer, mtm, phi, routing, sms, tripcheck
 from app import shifts as plan
 from app.routers import driverapp
 from app import rates as rateset
@@ -336,10 +336,14 @@ def book_a_trip(body: Booking, request: Request, user: dict = Depends(editor),
     return got
 
 
-def book(conn: Connection, user: dict, body: Booking) -> dict:
+def book(conn: Connection, user: dict, body: Booking, assigned: bool = False) -> dict:
     """Every check and every row of a booking, without committing it. Also how a facility's trip
     request is tried (inside a savepoint that is then rolled back) and how it is booked once the
-    office accepts it: one set of rules for every way a trip comes in."""
+    office accepts it: one set of rules for every way a trip comes in.
+
+    `assigned` is a trip a broker has already given the company (MTM Link): it is booked even when
+    nobody can take it yet, because refusing it would lose it - it waits in Unassigned to be
+    covered or returned."""
     acct = user["accountid"]
     if not body.legs:
         raise HTTPException(400, "A trip needs at least one leg")
@@ -461,7 +465,7 @@ def book(conn: Connection, user: dict, body: Booking) -> dict:
             _shadow_check(conn, acct, leg.driverid, leg.vehicleid, legrec, user["recordid"])
         # Somebody has to be able to take it, or it is not booked. Asked of the leg as written, so
         # the answer is the one an assignment would get.
-        if leg.pickupat is not None and not leg.driverid:
+        if leg.pickupat is not None and not leg.driverid and not assigned:
             why = dayplan.availability(conn, acct, legrec)
             if why:
                 raise HTTPException(409, "Not booked. " + _doubt(conn, acct, legrec) + " ".join(why[:1]) +
@@ -1760,8 +1764,10 @@ def resolve_issue(issueid: str, body: ResolveIn, request: Request,
 @router.get("/dispatch/board")
 def dispatch_board(day: date | None = None, state: str = "needsdriver", q: str | None = None,
                    page: int = 1, pagesize: int = 50, sort: str = "pickupat", dir: str = "asc",
+                   base: str | None = None,
                    user: dict = Depends(current_user), conn: Connection = Depends(get_conn)):
-    """The day's work, one row per LEG.
+    """The day's work, one row per LEG. `base` narrows it to one base the login may see; without
+    it, every base the login dispatches.
 
     A leg, not a trip, because a leg is what a driver is given. A reservation out to a clinic and
     back is two pieces of work, often for two drivers, and a board that lists it once cannot say
@@ -1772,14 +1778,16 @@ def dispatch_board(day: date | None = None, state: str = "needsdriver", q: str |
     # whatever the server thinks the hour is. Comparing it to UTC_TIMESTAMP() made every trip
     # look four hours later than it was, so an afternoon pickup read as missed before lunch.
     here = localnow(user.get("timezone") or _account_zone(conn, acct))
-    where = ["t.accountid = :a", "t.deleted IS NULL"]
+    from app import bases as basesmod
+    bclause, bparams = basesmod.trip_filter(basesmod.chosen(conn, user, base), "t")
+    where = ["t.accountid = :a", "t.deleted IS NULL", bclause]
     # From ninety minutes before today's close, a will-call the company is still responsible for and
     # nobody has collected needs its coverage recorded - who is on call for it, or who else took it.
     # Coverage Needed, under Needs Attention, until that is on the record.
     closes = _closes(conn, acct, here.date())
     closesoon = closes - PAST_CLOSING if closes else None
     params = {"a": acct, "here": here, "today": here.date(),
-              "closesoon": closesoon or datetime.combine(here.date(), datetime.max.time())}
+              "closesoon": closesoon or datetime.combine(here.date(), datetime.max.time()), **bparams}
     if day:
         # A will-call waiting for the passenger's call has no pickup time, so it is on every day's
         # board until it is called or settled. One settled before the call - canceled - belongs to
@@ -1915,7 +1923,7 @@ def dispatch_board(day: date | None = None, state: str = "needsdriver", q: str |
     # broken down, short of changing filter on the off-chance.
     attention = (row(conn, f"""
         SELECT COUNT(*) AS n FROM triplegs l JOIN trips t ON t.recordid = l.tripid
-        WHERE t.accountid = :a AND t.deleted IS NULL AND (l.outcomestate = 'disputed' OR (
+        WHERE t.accountid = :a AND t.deleted IS NULL AND {bclause} AND (l.outcomestate = 'disputed' OR (
             l.outcomestate IS NULL AND (
             (l.driverid IS NULL AND l.pickupat IS NOT NULL
                  AND l.pickupat < :here + INTERVAL 2 HOUR
@@ -1929,11 +1937,11 @@ def dispatch_board(day: date | None = None, state: str = "needsdriver", q: str |
                         WHERE i3.legid = l.recordid AND i3.resolvedon IS NULL)))
             OR EXISTS (SELECT 1 FROM tripchanges c WHERE c.legid = l.recordid
                         AND c.driverid = l.driverid AND c.seenon IS NULL))
-    """, a=acct, here=here, grace=LATE_AFTER) or {}).get("n", 0)
+    """, a=acct, here=here, grace=LATE_AFTER, **bparams) or {}).get("n", 0)
     # The open problems themselves, not a count of them - and whatever board is being looked at,
     # because a problem that cannot be seen from here is exactly the one worth carrying. A number
     # says somebody is in trouble; only the record says who, what, and how long they have waited.
-    problems = rows(conn, """
+    problems = rows(conn, f"""
         SELECT i.recordid, i.kind, i.note, i.raisedon, i.acknowledgedon, i.latitude, i.longitude,
                i.legid, i.tripid, i.driverid, l.pickupat, t.externalid, t.passenger,
                TRIM(CONCAT(COALESCE(d.firstname, ''), ' ', COALESCE(d.lastname, ''))) AS drivername,
@@ -1950,17 +1958,17 @@ def dispatch_board(day: date | None = None, state: str = "needsdriver", q: str |
                 AND (a2.endedon IS NULL OR a2.endedon >= i.raisedon)
               ORDER BY a2.assignedon DESC LIMIT 1), l.vehicleid)
         LEFT JOIN drivers d ON d.recordid = i.driverid
-        WHERE i.accountid = :a AND i.resolvedon IS NULL
+        WHERE i.accountid = :a AND i.resolvedon IS NULL AND {bclause}
         ORDER BY i.raisedon
-    """, a=acct)
+    """, a=acct, **bparams)
 
     # Whether this company has any work at all, as against none matching today's filter. A board
     # that says "every leg has a driver" when there are no legs is telling a comforting lie to
     # somebody whose real problem is that nothing has been booked yet.
-    anywork = (row(conn, """
+    anywork = (row(conn, f"""
         SELECT COUNT(*) AS n FROM triplegs l JOIN trips t ON t.recordid = l.tripid
-        WHERE t.accountid = :a AND t.deleted IS NULL
-    """, a=acct) or {}).get("n", 0)
+        WHERE t.accountid = :a AND t.deleted IS NULL AND {bclause}
+    """, a=acct, **bparams) or {}).get("n", 0)
     # Whether each one is slipping, worked out here rather than in the browser: "late" depends on
     # the clock, and a page left open overnight would otherwise still be showing this morning's
     # trips as fine.
@@ -2176,6 +2184,16 @@ def leg_candidates(legid: str, vehicleid: str | None = None, user: dict = Depend
     said = dispatch.for_leg(conn, user["accountid"], legid, vehicle=vehicleid)
     if not said:
         raise HTTPException(404, "No such leg")
+    # A dispatcher given bases is offered the drivers and vehicles of those bases.
+    from app import bases as basesmod
+    mine = basesmod.of_user(conn, user)
+    if mine is not None:
+        dkeep = set().union(*(basesmod.drivers_on(conn, user["accountid"], b) for b in mine))
+        vkeep = {r["recordid"] for r in rows(conn, f"""SELECT v.recordid FROM vehicles v WHERE v.accountid = :a
+                 AND {basesmod.unit_base_sql('v')} IN ({', '.join(f':b{i}' for i in range(len(mine)))})""",
+                 a=user["accountid"], **{f"b{i}": b for i, b in enumerate(mine)})}
+        said["drivers"] = [d for d in said.get("drivers", []) if d.get("driverid") in dkeep]
+        said["vehicles"] = [v for v in said.get("vehicles", []) if v.get("vehicleid") in vkeep]
     said["mayoverride"] = _supervisor(conn, user)
     # Who may accept a restricted driving record for this trip.
     said["mayclear"] = user.get("role") in ("owner", "admin")
@@ -2320,6 +2338,7 @@ class DayIn(BaseModel):
 class AutoPlanIn(BaseModel):
     day: date
     legids: list[str] | None = None   # the ticked trips; none given is every unassigned trip
+    base: str | None = None           # the base the board is showing; none: every base the login has
 
 
 @router.post("/dispatch/autoplan")
@@ -2328,7 +2347,9 @@ def auto_plan(body: AutoPlanIn, user: dict = Depends(editor), conn: Connection =
     if body.legids is not None and not body.legids:
         raise HTTPException(400, "Tick the trips to assign")
     only = set(body.legids) if body.legids is not None else None
-    return {"proposal": dayplan.propose(conn, user["accountid"], body.day, only)}
+    from app import bases as basesmod
+    return {"proposal": dayplan.propose(conn, user["accountid"], body.day, only,
+                                        basesmod.chosen(conn, user, body.base))}
 
 
 class PlannedLeg(BaseModel):
@@ -2462,7 +2483,7 @@ def return_trip(tripid: str, body: ReturnIn, request: Request, user: dict = Depe
     A rejection nobody acknowledged is a trip that simply does not get driven, and the only thing
     worse than losing it is believing it was handled."""
     acct = user["accountid"]
-    held = row(conn, "SELECT recordid, externalid, brokerid, brokerstate, cancelledon FROM trips "
+    held = row(conn, "SELECT recordid, externalid, brokerid, brokertripno, brokerstate, cancelledon FROM trips "
                      "WHERE recordid = :t AND accountid = :a AND deleted IS NULL", t=tripid, a=acct)
     if not held:
         raise HTTPException(404, "No such trip")
@@ -2502,10 +2523,29 @@ def return_trip(tripid: str, body: ReturnIn, request: Request, user: dict = Depe
         now=utcnow(), by=user["recordid"])
     run(conn, "UPDATE trips SET brokerstate = 'returnpending', updated = :now WHERE recordid = :t",
         now=utcnow(), t=tripid)
+    state = "returnpending"
+    # A trip that came through MTM Link goes back through it; MTM's yes is the broker's confirmation.
+    if mtm.turn_back(conn, acct, tripid, held["brokertripno"], body.reason):
+        _sent_back(conn, acct, tripid, None, held["brokertripno"])
+        state = "returned"
     log(conn, user, "trip-returned", "trip", tripid,
-        {"reason": body.reason, "note": body.note}, ip=client_ip(request))
+        {"reason": body.reason, "note": body.note, "state": state}, ip=client_ip(request))
     saved(conn)
-    return {"ok": True, "state": "returnpending"}
+    return {"ok": True, "state": state}
+
+
+def _sent_back(conn: Connection, acct: str, tripid: str, legid: str | None, ref: str) -> None:
+    """A return the broker took by API: sent and confirmed in one."""
+    now = utcnow()
+    run(conn, f"""
+        UPDATE triprejections SET senton = :now, sentby = 'api', acknowledgedon = :now, acknowledgedref = :ref
+        WHERE accountid = :a AND tripid = :t AND {'legid = :l' if legid else 'legid IS NULL'} AND acknowledgedon IS NULL
+    """, now=now, ref=ref[:64], a=acct, t=tripid, l=legid)
+    if legid:
+        run(conn, "UPDATE triplegs SET brokerstate = 'returned' WHERE recordid = :l AND accountid = :a", l=legid, a=acct)
+    else:
+        run(conn, "UPDATE trips SET brokerstate = 'returned', updated = :now WHERE recordid = :t AND accountid = :a",
+            now=now, t=tripid, a=acct)
 
 
 @router.post("/trips/{tripid}/return/acknowledged")
@@ -2544,7 +2584,7 @@ def return_leg(legid: str, body: ReturnIn, request: Request, user: dict = Depend
                     "FROM triplegs WHERE recordid = :l AND accountid = :a", l=legid, a=acct)
     if not leg:
         raise HTTPException(404, "No such leg")
-    trip = row(conn, "SELECT recordid, externalid, brokerid, brokerstate, cancelledon FROM trips "
+    trip = row(conn, "SELECT recordid, externalid, brokerid, brokertripno, brokerstate, cancelledon FROM trips "
                      "WHERE recordid = :t AND accountid = :a AND deleted IS NULL", t=leg["tripid"], a=acct)
     if not trip or not trip["brokerid"]:
         raise HTTPException(409, "This trip did not come from a broker, so there is nobody to return it to.")
@@ -2558,10 +2598,15 @@ def return_leg(legid: str, body: ReturnIn, request: Request, user: dict = Depend
         raise HTTPException(400, "Say why it is going back")
     _within_notice(conn, acct, trip["brokerid"], [leg["pickupat"]], body.note)
     _hand_back_leg(conn, acct, user, trip, leg, body.reason, body.note)
+    state = "returnpending"
+    # Each MTM leg is its own MTM trip, so a leg that came through MTM Link goes back the same way.
+    if mtm.turn_back(conn, acct, trip["recordid"], trip.get("brokertripno"), body.reason):
+        _sent_back(conn, acct, trip["recordid"], legid, trip["brokertripno"])
+        state = "returned"
     log(conn, user, "leg-returned", "trip", trip["recordid"],
-        {"leg": legid, "reason": body.reason, "note": body.note}, ip=client_ip(request))
+        {"leg": legid, "reason": body.reason, "note": body.note, "state": state}, ip=client_ip(request))
     saved(conn)
-    return {"ok": True, "state": "returnpending"}
+    return {"ok": True, "state": state}
 
 
 @router.post("/legs/{legid}/return/acknowledged")
@@ -2698,14 +2743,39 @@ def cancel_trip(tripid: str, body: CancelIn, request: Request, user: dict = Depe
     about when it turns up on their reconciliation. A leg already driven is left alone: what
     happened, happened, and a cancellation cannot reach backwards and unhappen it."""
     acct = user["accountid"]
+    held = row(conn, "SELECT brokertripno FROM trips WHERE recordid = :t AND accountid = :a AND deleted IS NULL",
+               t=tripid, a=acct)
+    viamtm = bool(held and mtm.link_of_trip(conn, acct, tripid)) and body.reason != "broker"
+    if viamtm:
+        if body.reason == "cannotcover":
+            raise HTTPException(409, "This trip came from MTM. Use Return To Broker so MTM takes it back.")
+        if row(conn, "SELECT 1 FROM triplegs WHERE tripid = :t AND accountid = :a AND executionstate <> 'scheduled'",
+               t=tripid, a=acct):
+            raise HTTPException(409, "MTM only takes a cancellation before the driver is en route. "
+                                     "Record it on the trip as a no-show or a cancel at the door instead.")
+    cancel(conn, user, tripid, body.reason, body.note)
+    # A trip that came through MTM Link is canceled with MTM too, before it is saved here.
+    if viamtm:
+        mtm.member_cancel(conn, acct, tripid, held["brokertripno"])
+    log(conn, user, "trip-cancelled", "trip", tripid,
+        {"reason": body.reason, "note": body.note, "mtm": viamtm}, ip=client_ip(request))
+    saved(conn)
+    return {"ok": True}
+
+
+def cancel(conn: Connection, user: dict, tripid: str, reason: str, note: str | None) -> None:
+    """Every row a cancellation writes, without committing: the office's Cancel and a broker's
+    cancellation (MTM Link) run the same steps."""
+    acct = user["accountid"]
     held = row(conn, "SELECT recordid, cancelledon FROM trips WHERE recordid = :t "
                      "AND accountid = :a AND deleted IS NULL", t=tripid, a=acct)
     if not held:
         raise HTTPException(404, "No such trip")
     if held["cancelledon"]:
         raise HTTPException(409, "That trip is already canceled")
-    if body.reason not in CANCEL_REASONS:
+    if reason not in CANCEL_REASONS:
         raise HTTPException(400, "Say why it is being canceled")
+    body = CancelIn(reason=reason, note=note)
     now = utcnow()
     run(conn, """
         UPDATE trips SET cancelreason = :r, cancelnote = :n, cancelledon = :now, cancelledby = :by,
@@ -2740,10 +2810,6 @@ def cancel_trip(tripid: str, body: CancelIn, request: Request, user: dict = Depe
     # chargeable is the fee schedule's question, asked by a person.
     run(conn, "UPDATE trips SET billingstatus = 'held' WHERE recordid = :t AND accountid = :a "
               "AND billingstatus = 'unbilled'", t=tripid, a=acct)
-    log(conn, user, "trip-cancelled", "trip", tripid,
-        {"reason": body.reason, "note": body.note}, ip=client_ip(request))
-    saved(conn)
-    return {"ok": True}
 
 
 @router.post("/legs/{legid}/state")
@@ -2902,6 +2968,10 @@ def record_what_happened(legid: str, body: OutcomeIn, request: Request,
             UPDATE trips SET verifystate = 'awaitingreview', updated = :now
             WHERE recordid = :t AND accountid = :a AND verifystate = 'notready'
         """, now=now, t=leg["tripid"], a=acct)
+        if body.outcome == "noshow":
+            # A trip MTM gave us: MTM is told the member did not show.
+            from app import mtmsend
+            mtmsend.no_show(conn, acct, legid)
         if body.outcome == "aborted":
             run(conn, "UPDATE trips SET billingstatus = 'held' WHERE recordid = :t "
                       "AND accountid = :a AND billingstatus = 'unbilled'",

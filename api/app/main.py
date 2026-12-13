@@ -12,9 +12,9 @@ from app.routers import (admin, apply, audits, auth, billing, dashboard, drivera
                          vault)
 # Moved out of vault.py, which had grown too large to work in safely. Registered right after it, so
 # the order the routes are matched in is the order they had there.
-from app.routers import (backgroundscreening, companyusers, drugalcohol, employerinquiries,
-                         exposure, hoursofservice, payers, places, roadtest, shifts, vehicles)
-from app import willcall
+from app.routers import (backgroundscreening, bases, companyusers, drugalcohol, employerinquiries,
+                         exposure, hoursofservice, mtmlink, payers, places, roadtest, shifts, sitevisits, vehicles)
+from app import mtmsend, willcall
 
 # TripProof's own log lines (mail sent / failed, billing…) go to the container log next to uvicorn's.
 logging.basicConfig(level=logging.INFO, format="%(levelname)s:     %(name)s: %(message)s")
@@ -32,12 +32,15 @@ app.add_middleware(
 for r in (auth, vault, companyusers, drugalcohol, employerinquiries, roadtest, hoursofservice,
           backgroundscreening, exposure, payers, vehicles, trips, dashboard, audits, rules, admin, notifications, apply, billing,
           driverapply, driverapp, signing, uploading, employerreply, roadtestreply,
-          live, gps, operating, places, shifts, tripbilling, pay, smscallback, testers, contact, facility):
+          live, gps, operating, places, shifts, tripbilling, pay, smscallback, testers, contact, facility, mtmlink,
+          bases, sitevisits):
     app.include_router(r.router)
 
 
 # The on-call driver's texts, looked for once a minute.
 willcall.start()
+# MTM Link: steps sent to MTM and retried, and every line pulled hourly.
+mtmsend.start()
 
 
 @app.get("/api/health")

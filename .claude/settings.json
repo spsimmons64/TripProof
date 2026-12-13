@@ -3,7 +3,8 @@
     "allow": [
       "WebFetch(domain:www.law.cornell.edu)",
       "mcp__claude_ai_Claude_Docs__batch",
-      "WebFetch(domain:www.flrules.org)"
+      "WebFetch(domain:www.flrules.org)",
+      "Bash(ssh -o ServerAliveInterval=30 -p 5859 spsimmons@arrowleaftech.io 'tail -n0 -F /var/log/nginx/*access*.log 2>/dev/null | grep --line-buffered \"brokers/mtm\"')"
     ]
   }
 }

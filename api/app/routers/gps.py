@@ -74,7 +74,7 @@ def positions_arrived(body: Batch, request: Request,
     """Take a position, or a backlog of them, from a vehicle."""
     acct = _account_for(conn, x_gps_token)
     now = utcnow()
-    kept, unknown = 0, set()
+    kept, unknown, latest = 0, set(), {}
     for fix in body.fixes:
         if not (-90 <= fix.latitude <= 90 and -180 <= fix.longitude <= 180):
             continue
@@ -100,6 +100,12 @@ def positions_arrived(body: Batch, request: Request,
             acc=fix.accuracy, sp=fix.speed, hd=fix.heading, on=taken,
             src=(fix.source or "device")[:32])
         kept += 1
+        if driverid not in latest or taken >= latest[driverid][0]:
+            latest[driverid] = (taken, fix)
+    # A trip MTM gave us that is under way: MTM is sent where the vehicle is.
+    from app import mtmsend
+    for driverid, (taken, fix) in latest.items():
+        mtmsend.ping(conn, acct, driverid, taken, fix.latitude, fix.longitude, fix.speed, fix.heading, fix.accuracy)
     saved(conn)
     return {"kept": kept, "unknown": sorted(unknown)}
 

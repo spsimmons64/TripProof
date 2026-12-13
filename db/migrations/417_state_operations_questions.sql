@@ -1,0 +1,48 @@
+-- Operations questions the Florida, Georgia and federal requirement files need answered. A question
+-- with `states` is put only to a company that operates or carries Medicaid in one of them; for any
+-- other company its fact reads No, so no rule waits on a question that was never theirs.
+ALTER TABLE companyquestions ADD COLUMN IF NOT EXISTS states VARCHAR(64) NULL AFTER help;
+
+INSERT INTO companyquestions (code, factname, question, help, states, sortorder, active) VALUES
+('FL_AHCA_ENROLLED', 'company.fl_ahca_enrolled',
+ 'Are you enrolled with Florida Medicaid (AHCA) as a transportation provider yourself, not only through a broker?',
+ 'Turns on the AHCA enrollment requirements: the provider agreement, licenses and records AHCA asks of an enrolled provider.',
+ 'FL', 13, 1),
+('FL_AHCA_BOND', 'company.fl_ahca_specialty_bond',
+ 'Is your Florida Medicaid enrollment specialty non-emergency, multi-load or taxicab transportation?',
+ 'These specialties need a surety bond and an operator license under the AHCA enrollment requirements.',
+ 'FL', 14, 1),
+('FL_CTC', 'operation.fl_ctc_coordinated',
+ 'Do you carry Florida Transportation Disadvantaged trips arranged by a Community Transportation Coordinator (CTC)?',
+ 'Turns on the Commission for the Transportation Disadvantaged standards, Chapter 41-2 F.A.C.',
+ 'FL', 21, 1),
+('FL_TD_PLAN', 'company.fl_local_td_plan_rules',
+ 'Does your local Transportation Disadvantaged service plan require driver first aid, CPR or extra background screening?',
+ 'Your CTC can tell you. Chapter 41-2 leaves these to the local plan.',
+ 'FL', 22, 1),
+('FTA_PART655', 'company.fta_part655',
+ 'Does FTA funding make your drivers subject to FTA drug and alcohol testing (49 CFR Part 655)?',
+ 'Your transit agency or grant agreement says whether Part 655 applies.',
+ NULL, 26, 1),
+('BUSINESS_ASSOCIATES', 'company.business_associates',
+ 'Do you share passenger health information with outside companies that do work for you, such as a billing service?',
+ 'Those companies are HIPAA business associates and need a business associate agreement.',
+ NULL, 31, 1),
+('FL_LOCAL_LICENSE', 'company.fl_local_license_required',
+ 'Does a Florida city or county you operate in require a for-hire or taxi license for your vehicles?',
+ NULL, 'FL', 71, 1),
+('FL_TNC', 'company.fl_tnc',
+ 'Are you a transportation network company (a rideshare app company) under Florida law, s. 627.748?',
+ NULL, 'FL', 72, 1),
+('GA_CARRIER', 'company.ga_passenger_carrier',
+ 'Do you need a Georgia Department of Public Safety passenger carrier certificate?',
+ 'Not needed for vans seating 10 or fewer used only to take elderly or disabled people to medical care, O.C.G.A. 40-1-100(12)(B)(vii).',
+ 'GA', 73, 1),
+('GA_ALT_TRAINING', 'company.ga_broker_alternate_training',
+ 'Has your Georgia NEMT broker approved its own driver training in place of the Medicaid manual''s curriculum?',
+ NULL, 'GA', 74, 1),
+('GA_DHS_CONTRACT', 'company.ga_dhs_contract',
+ 'Do you have a transportation contract directly with the Georgia Department of Human Services?',
+ NULL, 'GA', 75, 1)
+ON DUPLICATE KEY UPDATE question = VALUES(question), help = VALUES(help), states = VALUES(states),
+                        sortorder = VALUES(sortorder), active = 1;

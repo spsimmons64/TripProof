@@ -218,27 +218,51 @@ def withdraw_exposure_determination(recordid: str, request: Request,
 
 
 @router.get("/company/map")
-def company_map(user: dict = Depends(current_user), conn: Connection = Depends(get_conn)):
-    """The dashboard map: the company's base, and where each driver last reported.
+def company_map(base: str | None = None, user: dict = Depends(current_user), conn: Connection = Depends(get_conn)):
+    """The dashboard map: the base it opens on, and where each driver last reported.
 
     The base is geocoded once and kept, so this is a database read on every call but the
     first. Drivers come from the positions that have been reported - an empty list is an
-    empty list, not their home addresses."""
+    empty list, not their home addresses.
+
+    With sub-bases: `base` is one base (the map opens on it, with its drivers) or "all". A login
+    given bases sees only theirs, and opens on the first of them."""
     acct = user["accountid"]
-    base = wheremap.base_of(conn, acct)
+    from app import bases as basesmod
+    every = basesmod.listed(conn, acct)
+    showing = basesmod.chosen(conn, user, base)
     drivers = wheremap.drivers_at(conn, acct)
+    centre = None
+    if showing is not None:
+        keep = set()
+        for b in showing:
+            keep |= basesmod.drivers_on(conn, acct, b)
+        drivers = [d for d in drivers if d["driverid"] in keep]
+        centre = next((b for b in every if b["recordid"] == showing[0]), None)
+    if centre and not centre["ismain"]:
+        base = ({"name": centre["name"], "baseid": centre["recordid"],
+                 "address": ", ".join(x for x in (centre["address1"], centre["city"],
+                                                  f"{centre['state'] or ''} {centre['zip'] or ''}".strip()) if x),
+                 "lat": float(centre["latitude"]), "lng": float(centre["longitude"]), "precision": "address"}
+                if centre["latitude"] is not None and centre["longitude"] is not None else None)
+    else:
+        base = wheremap.base_of(conn, acct)
     # Last, and only here: saved() commits AND CLOSES the connection, so anything that reads
     # after it is reading a closed transaction. Looking the base up writes the position back
     # to the account, which is why there is a commit on a GET at all.
-    if base:
-        saved(conn)
+    mine = basesmod.of_user(conn, user)
+    saved(conn)
     return {"base": base, "drivers": drivers, "style": wheremap.style_url(),
-            "enroute": wheremap.enroute(drivers)}
+            "enroute": wheremap.enroute(drivers),
+            "bases": [{"recordid": b["recordid"], "name": b["name"]} for b in every
+                      if mine is None or b["recordid"] in mine],
+            "showing": "all" if showing is None or len(showing) > 1 else showing[0]}
 
 
 class BasePositionIn(BaseModel):
     latitude: float
     longitude: float
+    baseid: str | None = None     # a sub-base; none is the main base (the company's own address)
 
 
 @router.put("/company/map/base")
@@ -252,7 +276,12 @@ def set_base_position(body: BasePositionIn, request: Request,
     there. Dragging the pin is that, and it sticks."""
     if not (-90 <= body.latitude <= 90 and -180 <= body.longitude <= 180):
         raise HTTPException(400, "That is not a position on Earth")
-    if not wheremap.set_base(conn, user["accountid"], body.latitude, body.longitude):
+    sub = body.baseid and row(conn, "SELECT recordid FROM bases WHERE recordid = :b AND accountid = :a AND ismain = 0",
+                              b=body.baseid, a=user["accountid"])
+    if sub:
+        run(conn, "UPDATE bases SET latitude = :lat, longitude = :lng, updated = :now, updatedby = :by WHERE recordid = :b",
+            lat=body.latitude, lng=body.longitude, now=utcnow(), by=user["recordid"], b=sub["recordid"])
+    elif not wheremap.set_base(conn, user["accountid"], body.latitude, body.longitude):
         raise HTTPException(404, "No such company")
     log(conn, user, "base-position-set", "company", user["accountid"],
         {"lat": body.latitude, "lng": body.longitude}, ip=client_ip(request))

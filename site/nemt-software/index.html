@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>NEMT Management Software | TripProof Online</title>
-<meta name="description" content="TripProof Online is NEMT management software for dispatch and scheduling, driver and vehicle compliance, proof of service and billing, built compliance-first. In beta, recruiting testers nationwide.">
+<meta name="description" content="TripProof Online is NEMT management software for dispatch and scheduling, driver and vehicle compliance, proof of service and billing, built compliance-first. Sign up online.">
 <link rel="canonical" href="https://tripproofonline.com/nemt-software/">
 <link rel="icon" href="/favicon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -36,14 +36,6 @@ body { margin: 0; background: var(--page); color: var(--ink); font: 17px/1.55 va
 h1, h2, h3, p { margin: 0; }
 a { color: var(--steel); }
 :focus-visible { outline: 3px solid var(--orange); outline-offset: 3px; }
-
-/* Coming soon banner */
-.banner { background: var(--orange); color: #1b0c02; }
-.banner .in { display: flex; align-items: center; justify-content: center; gap: 16px; flex-wrap: wrap; padding-block: 11px; text-align: center; }
-.banner p { font: 700 15px/1.3 var(--head); letter-spacing: .02em; }
-.banner p b { font-weight: 700; text-transform: uppercase; letter-spacing: .12em; margin-right: 8px; }
-.banner a { display: inline-block; background: #1b0c02; color: #fff; padding: 9px 14px 8px; font: 700 13px/1 var(--head); letter-spacing: .1em;
-            text-transform: uppercase; text-decoration: none; }
 
 /* Preprinted header */
 .top { background: var(--steel); color: #fff; position: sticky; top: env(safe-area-inset-top, 0px); z-index: 20; }
@@ -136,7 +128,7 @@ section { padding-block: 40px 76px; }
 .part h3 { font: 700 23px/1.1 var(--head); text-transform: uppercase; }
 .part ul { margin: 0; padding-left: 18px; display: grid; gap: 8px; color: var(--ink-2); font-size: 15.5px; }
 
-/* Beta tester form */
+/* Sign up */
 .apply { display: grid; grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr); gap: 48px; align-items: start; }
 .deal { display: grid; gap: 24px; }
 .deal h3 { font: 700 14px/1 var(--head); letter-spacing: .14em; text-transform: uppercase; color: var(--steel); margin-bottom: 10px; }
@@ -291,13 +283,6 @@ footer a.social:hover, footer a.social:focus-visible { color: #fff; }
 </head>
 <body>
 
-<div class="banner">
-  <div class="in">
-    <p><b>Coming Soon</b>Click "Become A Tester" to sign up for beta testing our product.</p>
-    <a href="/#apply">Become A Tester</a>
-  </div>
-</div>
-
 <header class="top">
   <div class="in">
     <a class="mark" href="/">TripProof Online<small>NEMT Dispatch, Compliance &amp; Billing Software.</small></a>
@@ -308,7 +293,7 @@ footer a.social:hover, footer a.social:focus-visible { color: #fff; }
       <a href="/pricing/">Pricing</a>
       <a href="/about/">About</a>
       <a href="/contact/">Contact</a>
-      <a class="login" href="https://dev.tripproofonline.com/login">Log In</a>
+      <a class="login" href="https://portal.tripproofonline.com/login">Log In</a>
     </nav>
   </div>
 </header>
@@ -321,11 +306,9 @@ footer a.social:hover, footer a.social:focus-visible { color: #fff; }
         <div class="cell s8"><span class="lbl">NEMT Management Software</span>
           <h1 class="long">NEMT Management Software for Dispatch, Compliance &amp; Billing</h1>
           <p class="lede">TripProof Online brings non-emergency medical transportation operations together in one system. From scheduling trips and managing driver qualifications to vehicle compliance, proof of service, and billing, TripProof is designed to help transportation providers operate efficiently while maintaining defensible records.</p>
-          <div class="btns"><a class="btn go" href="/#apply">Become A Tester</a><a class="btn out" href="/#proof">See How A Trip Is Proven</a></div>
+          <div class="btns"><a class="btn go" href="https://portal.tripproofonline.com/apply">Sign Up</a><a class="btn out" href="/#proof">See How A Trip Is Proven</a></div>
         </div>
-        <div class="cell s4"><span class="lbl">Status</span>
-          <p class="typed">IN BETA.<br>RECRUITING BETA TESTERS NATIONWIDE.</p>
-          <span class="lbl" style="margin-top:24px">Built For</span>
+        <div class="cell s4"><span class="lbl">Built For</span>
           <div class="checks">
             <div><span class="tk">✓</span><span>NEMT transportation companies</span></div>
             <div><span class="tk">✓</span><span>Dispatchers and office staff</span></div>
@@ -339,7 +322,6 @@ footer a.social:hover, footer a.social:focus-visible { color: #fff; }
           <h2>More Than Dispatch Software</h2>
           <p>Unlike systems focused primarily on scheduling and routing, TripProof is being built around a compliance-first approach.</p>
           <p>Before a trip is assigned, the system is designed to evaluate whether the driver and vehicle meet applicable requirements. From there, trip documentation and billing records are connected to the same operational workflow.</p>
-          <p class="typed">Currently recruiting beta testers nationwide.</p>
         </div>
       </div>
     </div>
@@ -393,7 +375,6 @@ footer a.social:hover, footer a.social:focus-visible { color: #fff; }
         <p>By connecting dispatch, trip documentation, and billing, TripProof aims to reduce disconnected workflows and make transportation records easier to review, reconcile, and audit.</p>
       </div>
     </div>
-    <p class="typed launch">TripProof Online is currently preparing for launch and recruiting beta testers nationwide.</p>
   </div>
 </section>
 
@@ -511,7 +492,7 @@ footer a.social:hover, footer a.social:focus-visible { color: #fff; }
       </div>
       <div class="qa">
         <h3>Does TripProof check driver and vehicle compliance before dispatch?</h3>
-        <p>Yes. TripProof's beta platform includes qualification and expiration tracking, exclusion screening, and driver and vehicle assignment restrictions. Compliance coverage depends on the applicable requirements and configured rule sets. Additional state-specific NEMT requirements are being developed.</p>
+        <p>Yes. TripProof includes qualification and expiration tracking, exclusion screening, and driver and vehicle assignment restrictions. Compliance coverage depends on the applicable requirements and configured rule sets. Additional state-specific NEMT requirements are being developed.</p>
       </div>
       <div class="qa">
         <h3>Does TripProof integrate with NEMT brokers such as Modivcare and MTM?</h3>
@@ -523,7 +504,7 @@ footer a.social:hover, footer a.social:focus-visible { color: #fff; }
       </div>
       <div class="qa">
         <h3>Is TripProof Online available for purchase?</h3>
-        <p>TripProof Online is currently in beta testing and is not yet generally available for commercial purchase. Selected NEMT transportation providers can apply to participate in the beta program and help shape the platform's development.</p>
+        <p>Yes. NEMT transportation companies can sign up online and choose a monthly plan set by how many vehicles they run.</p>
       </div>
       <p class="more-link">Visit <a href="https://tripproofonline.com/">https://tripproofonline.com</a> to learn more.</p>
     </div>
@@ -534,8 +515,8 @@ footer a.social:hover, footer a.social:focus-visible { color: #fff; }
   <div class="in">
     <div class="form-sheet cta">
       <div><h2>Run your trips on TripProof.</h2>
-        <p>Beta testers get the full system and a direct line to the people building it.</p></div>
-      <a class="btn go" href="/#apply">Become A Tester</a>
+        <p>Sign up online and get the full system: dispatch, compliance, the driver app and billing.</p></div>
+      <a class="btn go" href="https://portal.tripproofonline.com/apply">Sign Up</a>
     </div>
   </div>
 </section>
@@ -553,5 +534,6 @@ footer a.social:hover, footer a.social:focus-visible { color: #fff; }
     </a>
   </div>
 </footer>
+<script src="/visit.js" defer></script>
 </body>
 </html>

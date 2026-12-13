@@ -111,3 +111,59 @@ def test_loading_stages_rules_and_approval_brings_them_into_force(db, client):
                                          WHERE code = :c AND sourceref IS NULL AND accountid IS NULL
                                          ORDER BY effectivefrom DESC LIMIT 1"""), {"c": s["replaces"]})
             conn.execute(text("DELETE FROM compliancerules WHERE sourceref IN ('MED-DRV-001', 'FED-DRV-001')"))
+
+
+def _req(**over):
+    base = {
+        "id": "ST-VEH-009", "qualification": "VEH-009", "name": "Georgia vehicle equipment check",
+        "category": "STATE", "jurisdiction": "GA", "subject": "vehicle", "authority": "Georgia DCH",
+        "citation": "DCH NEMT Policies 300.6", "citation_url": "https://medicaid.georgia.gov/x",
+        "citation_text": "quoted text here", "requirement_text": "Every vehicle carries the listed equipment.",
+        "applies_when": None, "programs": ["medicaid"],
+        "evidence": {"type": "other", "describe": "A record that the equipment is on board"},
+        "validity": {"renewal": "months", "every": 12}, "due": "ongoing", "on_failure": "block",
+        "effective_from": "2026-01-01",
+    }
+    return {**base, **over}
+
+
+def test_needs_are_mapped_recorded_noted_or_set_aside():
+    from app import catalogimport as ci
+    known = {"credentials": set(), "policies": set()}
+    # Described evidence is a recorded proof; the trip's Medicaid state is the company's; the 2022
+    # manual flag is a note for the reviewer.
+    t = ci.translate(_req(id="GA-ST-VEH-009", needs=[
+        {"kind": "fact", "name": "trip.medicaid_state", "why": "per trip"},
+        {"kind": "fact", "name": "ga_medicaid_current_manual_confirmed", "why": "2026 manual"},
+        {"kind": "fact", "name": "vehicle.ga_belt_cutter_installed", "why": "Missing installed safety device evidence."}]), known)
+    assert not t["waiting"] and not t["setaside"]
+    assert t["rule"]["evidencesource"] == "credential:REC_GA_ST_VEH_009"
+    assert t["rule"]["applieswhen"] == {"fact": "company.medicaidstates", "has": "GA"}
+    assert "October 2026 manual" in t["rule"]["note"] and "safety device" in t["rule"]["note"]
+    # A per-trip broker decision is set aside, not loaded.
+    t = ci.translate(_req(needs=[{"kind": "fact", "name": "trip.ga_medicaid_member_eligible", "why": "broker"}]), known)
+    assert t["setaside"] and "each trip" in t["setaside"]
+    # A question the company answers joins the rule's condition.
+    t = ci.translate(_req(needs=[{"kind": "fact", "name": "company.ga_passenger_carrier_certificate_required", "why": "x"}]), known)
+    assert t["rule"]["applieswhen"] == {"fact": "company.ga_passenger_carrier", "is": True}
+    # Something TripProof cannot answer yet still waits.
+    t = ci.translate(_req(needs=[{"kind": "fact", "name": "driver.projected_24h_driving_hours", "why": "hours"}]), known)
+    assert t["waiting"]
+    # A policy with no TripProof template is the company's own document.
+    t = ci.translate(_req(subject="company", evidence={"type": "policy", "policy": "TRANSIT_SECURITY_PLAN"}), known)
+    assert not t["waiting"] and t["rule"]["evidencesource"] == "credential:TRANSIT_SECURITY_PLAN"
+
+
+def test_a_state_question_is_only_asked_in_its_state(db, client):
+    from app.cli import create_account
+    create_account("Georgia Only Transport", "owner@gaonly.test", "Owner G", "GA", "America/New_York",
+                   "correct horse battery")
+    tok = client.post("/api/auth/login", json={"email": "owner@gaonly.test", "password": "correct horse battery"}).json()["token"]
+    h = {"Authorization": f"Bearer {tok}"}
+    codes = {q["code"] for q in client.get("/api/company/questions", headers=h).json()["questions"]}
+    assert "GA_CARRIER" in codes and "FL_CTC" not in codes and "BUSINESS_ASSOCIATES" in codes
+    from app import facts as factset
+    acct = client.get("/api/auth/me", headers=h).json()["accountid"]
+    with db.connect() as conn:
+        got = factset.assemble(conn, acct, None)["facts"]
+    assert got["operation.fl_ctc_coordinated"] is False and got["company.ga_passenger_carrier"] is None

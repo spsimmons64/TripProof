@@ -239,6 +239,8 @@ def get_account(accountid: str, user: dict = Depends(platform_viewer), conn: Con
     dotdrivers = billingsync.dot_drivers(conn, accountid)
     a["dot"] = {"on": bool(a["dotmodule"]), "since": a["dotmodulesince"], "drivers": dotdrivers,
                 "monthly": plans.dot_fee(dotdrivers)}
+    from app.routers import mtmlink
+    a["mtm"] = mtmlink.for_admin(conn, accountid)
     return a
 
 

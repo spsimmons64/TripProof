@@ -1,0 +1,13 @@
+# Deploying portal.tripproofonline.com (production) without a password prompt: restart the app, look at it, and
+# reload nginx after its own syntax check. Nothing else, and no shell.
+#
+#   sudo install -m 440 -o root -g root ~/tripproof-stage/deploy/tripproof-portal.sudoers \
+#        /etc/sudoers.d/tripproof-portal
+#   sudo visudo -c -f /etc/sudoers.d/tripproof-portal
+#
+# Remove it with: sudo rm /etc/sudoers.d/tripproof-portal
+spsimmons ALL=(root) NOPASSWD: /usr/bin/systemctl restart portal-tripproof-api, \
+                               /usr/bin/systemctl status portal-tripproof-api, \
+                               /usr/bin/systemctl is-active portal-tripproof-api, \
+                               /usr/bin/systemctl reload nginx, \
+                               /usr/sbin/nginx -t

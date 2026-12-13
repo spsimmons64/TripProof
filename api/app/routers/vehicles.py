@@ -69,6 +69,9 @@ class VehicleIn(BaseModel):
     # paying passengers, so it is always yes; still accepted from older clients and ignored.
     forcompensation: bool = True
     lift: bool | None = None
+    # The base the vehicle works from (Company > Bases). Left out, what is on file stays; empty is
+    # the main base.
+    baseid: str | None = None
 
 
 # ------------------------------------------------------------------------------------------------
@@ -417,11 +420,14 @@ def remove_maintenance(vehicleid: str, recordid: str, request: Request,
 @router.get("/vehicles")
 def list_vehicles(user: dict = Depends(current_user), conn: Connection = Depends(get_conn)):
     acct = user["accountid"]
-    vehicles = rows(conn, """
-        SELECT recordid, externalid, vin, plate, make, model, modelyear, seats, lift, gvwr, gcwr,
-               forcompensation, odometer, stub
-        FROM vehicles WHERE accountid = :a AND deleted IS NULL ORDER BY externalid, vin
-    """, a=acct)
+    from app import bases as basesmod
+    bclause, bparams = basesmod.unit_filter(basesmod.of_user(conn, user), "v")
+    vehicles = rows(conn, f"""
+        SELECT v.recordid, v.externalid, v.vin, v.plate, v.make, v.model, v.modelyear, v.seats, v.lift, v.gvwr, v.gcwr,
+               v.forcompensation, v.odometer, v.stub, v.baseid,
+               (SELECT b.name FROM bases b WHERE b.recordid = {basesmod.unit_base_sql('v')}) AS basename
+        FROM vehicles v WHERE v.accountid = :a AND v.deleted IS NULL AND {bclause} ORDER BY v.externalid, v.vin
+    """, a=acct, **bparams)
     creds = _credentials(conn, acct, "vehicle")
     exposure = _exposure_by(conn, acct, "vehicle")
     today = localnow(user["timezone"])
@@ -445,10 +451,10 @@ def create_vehicle(body: VehicleIn, user: dict = Depends(editor), conn: Connecti
     vid = newid()
     run(conn, """
         INSERT INTO vehicles (recordid, accountid, externalid, vin, plate, make, model, modelyear,
-                              seats, lift, odometer, odometerasof, gvwr, gcwr, forcompensation)
+                              seats, lift, odometer, odometerasof, gvwr, gcwr, forcompensation, baseid)
         VALUES (:id, :a, :ext, :vin, :plate, :make, :model, :yr, :seats, :lift, :odo, :odoasof, :gvwr,
-                :gcwr, :hire)
-    """, id=vid, a=user["accountid"], ext=body.externalid or None, vin=(body.vin or "").upper() or None,
+                :gcwr, :hire, (SELECT b.recordid FROM bases b WHERE b.recordid = :base AND b.accountid = :a))
+    """, base=body.baseid or None, id=vid, a=user["accountid"], ext=body.externalid or None, vin=(body.vin or "").upper() or None,
         plate=body.plate, make=body.make, model=body.model, yr=body.modelyear, seats=body.seats,
         lift=int(bool(body.lift)), odo=body.odometer, odoasof=body.odometerasof, gvwr=body.gvwr,
         gcwr=body.gcwr, hire=1)
@@ -478,9 +484,11 @@ def update_vehicle(vehicleid: str, body: VehicleIn, user: dict = Depends(editor)
     r = run(conn, """
         UPDATE vehicles SET externalid = :ext, vin = :vin, plate = :plate, make = :make, model = :model,
                modelyear = :yr, seats = :seats, lift = :lift, odometer = :odo, odometerasof = :odoasof,
-               gvwr = :gvwr, gcwr = :gcwr, forcompensation = :hire, stub = 0, updated = :now
+               gvwr = :gvwr, gcwr = :gcwr, forcompensation = :hire, stub = 0, updated = :now,
+               baseid = IF(:keepbase, baseid,
+                           (SELECT b.recordid FROM bases b WHERE b.recordid = :base AND b.accountid = :a))
         WHERE recordid = :id AND accountid = :a AND deleted IS NULL
-    """, id=vehicleid, a=user["accountid"], ext=body.externalid or None, vin=(body.vin or "").upper() or None,
+    """, keepbase=int("baseid" not in body.model_fields_set), base=body.baseid or None, id=vehicleid, a=user["accountid"], ext=body.externalid or None, vin=(body.vin or "").upper() or None,
         plate=body.plate, make=body.make, model=body.model, yr=body.modelyear, seats=body.seats,
         lift=int(bool(body.lift)), odo=body.odometer, odoasof=body.odometerasof, gvwr=body.gvwr,
         gcwr=body.gcwr, hire=1, now=utcnow())

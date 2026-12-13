@@ -22,6 +22,9 @@ export default function Pager({ total, page, pagesize, onPage, onPageSize, noun 
   const last = Math.max(1, Math.ceil(total / pagesize))
   const from = total ? (page - 1) * pagesize + 1 : 0
   const to = Math.min(total, page * pagesize)
+  // Pages pass the noun singular or plural; it reads "1 driver" and "12 drivers" either way.
+  const one = noun.replace(/s$/, '')
+  noun = total === 1 ? one : `${one}s`
   return (
     <div className={`pager${small ? ' pagersm' : ''}`}>
       <div className="muted small">

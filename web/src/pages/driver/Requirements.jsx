@@ -108,6 +108,8 @@ const HIRED_GROUPS = [
   ['company', 'Company Requirements', null],
   ['consent', 'Driver Consents And Acknowledgements', null],
   ['hr', 'Employment Onboarding', null],
+  // The finished pre-hire work, last: off the list of what is owed, still on the file.
+  ['settled', 'Completed Before Hire', null],
 ]
 
 // Which section a row sits in. An HR obligation is its own section whatever its source: it is
@@ -287,10 +289,10 @@ export function Requirements({ id, onChanged, focus, onGoSection }) {
   // What kind of obligation it is, which is a different question from when it falls due. When is
   // still on every row, next to the citation, because it is the thing somebody needs while they
   // are deciding whether to take a person on.
-  const grouped = (key, stages) => live
-    .filter((i) => sectionOf(i) === key)
+  const grouped = (key, stages) => (key === 'settled'
+    ? live.filter(settledHistory) : live.filter((i) => sectionOf(i) === key))
     .filter((i) => !stages || stages.includes(i.duestage || 'prehire'))
-    .filter((i) => !onbooks || !settledHistory(i))
+    .filter((i) => key === 'settled' || !onbooks || !settledHistory(i))
     .sort((a, b) => STAGE_ORDER.indexOf(a.duestage) - STAGE_ORDER.indexOf(b.duestage))
 
   // Four answers, each to its own question: hired, onboarding, and qualified for each program.

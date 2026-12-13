@@ -175,10 +175,14 @@ def generate(conn: Connection, accountid: str, day: date, wanted: list[dict]) ->
 
     `wanted` is [{driverid, startsat, endsat}]. A driver no vehicle can lawfully be given to is
     returned without one, and with what stands in the way."""
-    vehicles = rows(conn, """
-        SELECT recordid, externalid FROM vehicles
-        WHERE accountid = :a AND deleted IS NULL AND stub = 0 ORDER BY externalid
+    from app import bases as basesmod
+    # A driver is given a vehicle of their own base.
+    vehicles = rows(conn, f"""
+        SELECT v.recordid, v.externalid, {basesmod.unit_base_sql('v')} AS baseid FROM vehicles v
+        WHERE v.accountid = :a AND v.deleted IS NULL AND v.stub = 0 ORDER BY v.externalid
     """, a=accountid)
+    base_of_driver = {r["recordid"]: r["baseid"] for r in rows(conn, f"""
+        SELECT d.recordid, {basesmod.unit_base_sql('d')} AS baseid FROM drivers d WHERE d.accountid = :a""", a=accountid)}
     usual = _usual(conn, accountid)
     seen = dispatch._last_seen(conn, accountid)
     spots = _vehicle_spots(conn, accountid)
@@ -196,6 +200,8 @@ def generate(conn: Connection, accountid: str, day: date, wanted: list[dict]) ->
         at = datetime.combine(day, as_time(w.get("startsat") or DEFAULT_START))
         options[w["driverid"]] = {}
         for v in vehicles:
+            if v["baseid"] != base_of_driver.get(w["driverid"]):
+                continue
             got = fit(conn, accountid, w["driverid"], v["recordid"], at)
             options[w["driverid"]][v["recordid"]] = got
 

@@ -105,6 +105,7 @@ def _their_user(conn: Connection, accountid: str, userid: str) -> dict:
 @router.get("/account/users")
 def account_users(user: dict = Depends(account_admin), conn: Connection = Depends(get_conn)):
     """Who can sign in at this company, and whether they ever have."""
+    from app import bases as basesmod
     used = ("EXISTS (SELECT 1 FROM activitylog l WHERE l.userid = u.recordid "
             "AND l.action IN ('password-set', 'login'))")
     return {"items": rows(conn, f"""
@@ -126,12 +127,17 @@ def account_users(user: dict = Depends(account_admin), conn: Connection = Depend
                (SELECT GROUP_CONCAT(CONCAT(r.role, ':', r.recordid))
                   FROM companyroles r
                  WHERE r.accountid = u.accountid AND r.userid = u.recordid
-                   AND r.until IS NULL) AS heldroles
+                   AND r.until IS NULL) AS heldroles,
+               -- The bases this login dispatches; none is every base.
+               (SELECT GROUP_CONCAT(ub.baseid) FROM userbases ub
+                 WHERE ub.accountid = u.accountid AND ub.userid = u.recordid) AS bases
         FROM users u
         WHERE u.accountid = :a AND u.platformrole IS NULL
         ORDER BY u.deleted IS NOT NULL, u.name
     """, a=user["accountid"]),
         "me": user["recordid"],
+        # The bases a staff login can be given (Company > Bases).
+        "basechoices": [{"recordid": b["recordid"], "name": b["name"]} for b in basesmod.listed(conn, user["accountid"])],
         # The appointments a person can hold. One list, the same one the Company
         # Requirements screen appoints from.
         "companyroles": COMPANY_ROLES}
@@ -256,11 +262,13 @@ def invite_driver_to_the_app(driverid: str, request: Request, tasks: BackgroundT
     to the app, not to the office sign-in."""
     acct = user["accountid"]
     held = row(conn, """
-        SELECT recordid, firstname, lastname, email, passwordhash, appaccess
+        SELECT recordid, firstname, lastname, email, passwordhash, appaccess, status
         FROM drivers WHERE recordid = :d AND accountid = :a AND deleted IS NULL
     """, d=driverid, a=acct)
     if not held:
         raise HTTPException(404, "No such driver")
+    if held["status"] != "hired":
+        raise HTTPException(409, "The driver app is for hired drivers.")
     if not (held["email"] or "").strip():
         raise HTTPException(409, "This driver has no email address on file. Record one first.")
     # The address has to reach one person. Two driver records sharing it means neither can sign

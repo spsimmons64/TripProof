@@ -437,7 +437,10 @@ input.upper { text-transform: uppercase; }
 .companypage { gap: 0; }
 /* The height of the pinned tab bar, so the heading under it knows where to stop. Kept as a number
    in one place rather than guessed at in two. */
-.companypage { --tabsh: 58px; }
+.companypage { --tabsh: 0px; padding-top: 20px; }
+/* The sections down the left, as a driver's file lists its own (.reviewnav); it holds still under
+   the top of the playground while the section on the right scrolls. */
+.companypage .reviewnav { top: 0; }
 .companyhead { position: sticky; top: 0; z-index: 6; margin: 0; padding: 20px 0 0;
                height: var(--tabsh); box-sizing: border-box;
                background-color: var(--bg); background-image: var(--pagewash);
@@ -513,6 +516,12 @@ label.check { display: flex; gap: 8px; align-items: center; font-size: 13px; col
 .fill { display: flex; flex-direction: column; height: 100%; min-height: 420px; }
 main:has(> .fill) { overflow: hidden; }
 main:has(> .fill) { padding-bottom: 24px; }   /* same gap below the grid as above the page title */
+/* A Company tab that is a full-height grid (Broker Connections) takes what is left under the tabs. */
+.companypage:has(.companysection > .fill) { height: 100%; display: flex; flex-direction: column; box-sizing: border-box; }
+.companypage:has(.companysection > .fill) > .reviewbody { flex: 1; min-height: 0; }
+.companysection:has(> .fill) { min-height: 0; }
+.companysection > .fill { flex: 1; height: auto; min-height: 0; }
+main:has(> .companypage .companysection > .fill) { overflow: hidden; padding-bottom: 24px; }
 .gridcard { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 0; overflow: hidden; }
 /* A touch more lift than a plain card, so the grid panel reads as floating above the sand. */
 .gridcard { box-shadow: 0 2px 4px rgb(15 58 67 / 8%), 0 10px 24px rgb(15 58 67 / 12%); }
@@ -884,6 +893,10 @@ label.check.agree.disabled { opacity: .55; }
         min-width: 112px; justify-content: center; }
 .chip:hover { border-color: var(--teal-300); color: var(--teal-900); }
 .chip.on { background: var(--teal-900); border-color: var(--teal-900); color: #fff; }
+/* Every state as a chip (Company > Bases, States Covered): two letters, so no filter-label width. */
+.statepick { display: flex; flex-wrap: wrap; gap: 6px; }
+.statepick .chip { min-width: 46px; padding: 4px 8px; }
+.statepick .chip:disabled { background: var(--grid); border-color: var(--grid); color: var(--text-3); cursor: not-allowed; }
 /* The portal-wide "payment failed" strip, under the top bar like the staff banner. */
 .billbanner { display: flex; align-items: center; gap: 10px; padding: 9px 20px; background: var(--bad-bg); color: var(--bad);
   border-bottom: 1px solid rgb(0 0 0 / 6%); font-size: 14px; }
@@ -2214,6 +2227,8 @@ main:has(> .stickypage) { padding-top: 0; }
 .companypage .stickypage > .pagehead { position: sticky; top: var(--tabsh); z-index: 5;
                                        margin: 0 0 16px; padding: 14px 0 12px; }
 .companypage .stickypage > .pagehead ~ * { margin-bottom: 0; }
+/* The section menu sits to the left of the heading: the heading's backdrop must not reach over it. */
+.companypage .stickypage > .pagehead::after { content: none; }
 
 /* The requirement rows carry the bubble in a column of their own, ahead of the name - the mark is
    what the eye lands on first and it should not be indented behind anything. */
@@ -3964,3 +3979,11 @@ main > .fill.wide, main > .stack.wide { max-width: none; }   /* the day's boards
 .topbar .providerpick select { background: #fff; color: var(--teal-950, #13272b); border-radius: 8px; padding: 6px 28px 6px 10px;
   font-weight: 700; min-width: 220px; }
 @media (max-width: 720px) { .topbar .providerpick { font-size: 0; gap: 0; } .topbar .providerpick select { min-width: 0; max-width: 46vw; } }
+
+/* Company: the section's heading sits where the page heading always sits - across the top, from
+   the left edge - and the menu starts level with the first panel under it. */
+@media (min-width: 901px) {
+  .companypage .companysection .pagehead { margin-left: -236px; }
+  .companypage .reviewnav { margin-top: 96px; top: 96px; }
+  .companypage .reviewbody:has(.companysection > .fill) > .reviewnav { margin-top: 80px; }
+}

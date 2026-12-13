@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>TripProof Online | NEMT Dispatch, Compliance &amp; Billing Software</title>
 <meta name="claude:viewport-fit-sides" content="cover">
-<meta name="description" content="TripProof Online is NEMT software for dispatch, driver and vehicle compliance, proof of service, and billing. Now recruiting beta testers nationwide.">
+<meta name="description" content="TripProof Online is NEMT software for dispatch, driver and vehicle compliance, proof of service, and billing. Sign up online.">
 <link rel="canonical" href="https://tripproofonline.com/">
 <link rel="icon" href="/favicon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -37,14 +37,6 @@ body { margin: 0; background: var(--page); color: var(--ink); font: 17px/1.55 va
 h1, h2, h3, p { margin: 0; }
 a { color: var(--steel); }
 :focus-visible { outline: 3px solid var(--orange); outline-offset: 3px; }
-
-/* Coming soon banner */
-.banner { background: var(--orange); color: #1b0c02; }
-.banner .in { display: flex; align-items: center; justify-content: center; gap: 16px; flex-wrap: wrap; padding-block: 11px; text-align: center; }
-.banner p { font: 700 15px/1.3 var(--head); letter-spacing: .02em; }
-.banner p b { font-weight: 700; text-transform: uppercase; letter-spacing: .12em; margin-right: 8px; }
-.banner a { display: inline-block; background: #1b0c02; color: #fff; padding: 9px 14px 8px; font: 700 13px/1 var(--head); letter-spacing: .1em;
-            text-transform: uppercase; text-decoration: none; }
 
 /* Preprinted header */
 .top { background: var(--steel); color: #fff; position: sticky; top: env(safe-area-inset-top, 0px); z-index: 20; }
@@ -137,13 +129,15 @@ section { padding-block: 40px 76px; }
 .part h3 { font: 700 23px/1.1 var(--head); text-transform: uppercase; }
 .part ul { margin: 0; padding-left: 18px; display: grid; gap: 8px; color: var(--ink-2); font-size: 15.5px; }
 
-/* Beta tester form */
+/* Sign up */
 .apply { display: grid; grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr); gap: 48px; align-items: start; }
 .deal { display: grid; gap: 24px; }
 .deal h3 { font: 700 14px/1 var(--head); letter-spacing: .14em; text-transform: uppercase; color: var(--steel); margin-bottom: 10px; }
 .deal ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 9px; font: 400 15px/1.4 var(--typed); }
 .deal li { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 8px; }
 .deal li::before { content: "✓"; color: var(--check); font-weight: 700; }
+.signup { background: var(--copy-3); margin-top: 28px; padding: 22px 24px 24px; }
+.signup ol { margin: 0; padding-left: 22px; display: grid; gap: 9px; }
 form { background: var(--copy-3); display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); margin-top: 28px; }
 form label { padding: 11px 14px 13px; border-right: 1px solid var(--ink); border-bottom: 1px solid var(--ink); display: grid; gap: 6px; min-width: 0;
              font: 700 10.5px/1 var(--head); letter-spacing: .12em; text-transform: uppercase; color: var(--steel); }
@@ -275,13 +269,6 @@ footer a.social:hover, footer a.social:focus-visible { color: #fff; }
 </head>
 <body>
 
-<div class="banner">
-  <div class="in">
-    <p><b>Coming Soon</b>Click "Become A Tester" to sign up for beta testing our product.</p>
-    <a href="#apply">Become A Tester</a>
-  </div>
-</div>
-
 <header class="top">
   <div class="in">
     <a class="mark" href="/">TripProof Online<small>NEMT Dispatch, Compliance &amp; Billing Software.</small></a>
@@ -292,7 +279,7 @@ footer a.social:hover, footer a.social:focus-visible { color: #fff; }
       <a href="/pricing/">Pricing</a>
       <a href="/about/">About</a>
       <a href="/contact/">Contact</a>
-      <a class="login" href="https://dev.tripproofonline.com/login">Log In</a>
+      <a class="login" href="https://portal.tripproofonline.com/login">Log In</a>
     </nav>
   </div>
 </header>
@@ -305,11 +292,9 @@ footer a.social:hover, footer a.social:focus-visible { color: #fff; }
         <div class="cell s8"><span class="lbl">1. Statement</span>
           <h1>Every trip.<span>Proven.</span></h1>
           <p class="lede">Dispatch, compliance, a driver app and billing for non-emergency medical transportation, built as one system. Every driver checked before every trip. Every trip on the record, from the pre-trip check to the payment.</p>
-          <div class="btns"><a class="btn go" href="#apply">Become A Tester</a><a class="btn out" href="#proof">See How A Trip Is Proven</a></div>
+          <div class="btns"><a class="btn go" href="https://portal.tripproofonline.com/apply">Sign Up</a><a class="btn out" href="#proof">See How A Trip Is Proven</a></div>
         </div>
-        <div class="cell s4"><span class="lbl">2. Status</span>
-          <p class="typed">COMING SOON.<br>RECRUITING BETA TESTERS NATIONWIDE.</p>
-          <span class="lbl" style="margin-top:24px">3. Checked Before Assignment</span>
+        <div class="cell s4"><span class="lbl">2. Checked Before Assignment</span>
           <div class="checks">
             <div><span class="tk">✓</span><span>License valid for the vehicle</span><em>49 CFR 391.11</em></div>
             <div><span class="tk">✓</span><span>Not excluded (OIG / SAM)</span><em>42 CFR 1001</em></div>
@@ -320,10 +305,10 @@ footer a.social:hover, footer a.social:focus-visible { color: #fff; }
         </div>
       </div>
       <div class="row">
-        <div class="cell s3"><span class="lbl">4. Trip No.</span><p class="typed">TP-20261114-4C19E2</p></div>
-        <div class="cell s3"><span class="lbl">5. Aboard</span><p class="typed">9:53 AM · GPS</p></div>
-        <div class="cell s3"><span class="lbl">6. Dropped Off</span><p class="typed">10:12 AM · 6.8 MI</p></div>
-        <div class="cell s3"><span class="lbl">7. Signature</span><p class="typed">ON FILE</p></div>
+        <div class="cell s3"><span class="lbl">3. Trip No.</span><p class="typed">TP-20261114-4C19E2</p></div>
+        <div class="cell s3"><span class="lbl">4. Aboard</span><p class="typed">9:53 AM · GPS</p></div>
+        <div class="cell s3"><span class="lbl">5. Dropped Off</span><p class="typed">10:12 AM · 6.8 MI</p></div>
+        <div class="cell s3"><span class="lbl">6. Signature</span><p class="typed">ON FILE</p></div>
       </div>
       <div class="stamp" aria-hidden="true">PROVEN<small>10:12 AM · 6.8 MI</small></div>
     </div>
@@ -447,29 +432,22 @@ footer a.social:hover, footer a.social:focus-visible { color: #fff; }
     <div class="deal">
       <div class="sh" style="margin-bottom:0">
         <span class="no">Part 4</span>
-        <h2>Beta test <em>TripProof.</em></h2>
-        <p>We are looking for NEMT companies, anywhere in the country, to run TripProof on real days before it opens to everyone.</p>
+        <h2>Sign up for <em>TripProof.</em></h2>
+        <p>Open your account online. One monthly price set by how many vehicles you run, with unlimited drivers and trips.</p>
       </div>
-      <div><h3>What You Get</h3><ul><li>Early use of dispatch, compliance, the driver app and billing</li><li>A direct line to the people building it</li><li>Your brokers' rules and your workflow built in</li></ul></div>
-      <div><h3>What We Ask</h3><ul><li>Run real trips through it and tell us what gets in the way</li><li>A short call every couple of weeks while we test</li></ul></div>
+      <div><h3>What You Get</h3><ul><li>Dispatch, compliance, the driver app and billing in one system</li><li>Unlimited drivers and trips on every plan</li><li>Your brokers' rules and your workflow built in</li></ul></div>
     </div>
 
-    <form class="form-sheet" id="signup" novalidate>
-      <label class="f3">Company *<input id="company" autocomplete="organization" required></label>
-      <label class="f3 end">Your Name *<input id="name" autocomplete="name" required></label>
-      <label class="f3">Email *<input id="email" type="email" autocomplete="email" required></label>
-      <label class="f3 end">Phone<input id="phone" type="tel" autocomplete="tel"></label>
-      <label class="f3">State<select id="state"><option value="">-</option>
-        <option>AL</option><option>AK</option><option>AZ</option><option>AR</option><option>CA</option><option>CO</option><option>CT</option><option>DE</option><option>DC</option><option>FL</option><option>GA</option><option>HI</option><option>ID</option><option>IL</option><option>IN</option><option>IA</option><option>KS</option><option>KY</option><option>LA</option><option>ME</option><option>MD</option><option>MA</option><option>MI</option><option>MN</option><option>MS</option><option>MO</option><option>MT</option><option>NE</option><option>NV</option><option>NH</option><option>NJ</option><option>NM</option><option>NY</option><option>NC</option><option>ND</option><option>OH</option><option>OK</option><option>OR</option><option>PA</option><option>RI</option><option>SC</option><option>SD</option><option>TN</option><option>TX</option><option>UT</option><option>VT</option><option>VA</option><option>WA</option><option>WV</option><option>WI</option><option>WY</option>
-      </select></label>
-      <label class="f3 end">Vehicles<select id="fleet"><option value="">-</option><option>1-5</option><option>6-15</option><option>16-40</option><option>41+</option></select></label>
-      <label class="f6 end">Brokers You Work With<input id="brokers" placeholder="e.g. ModivCare, MTM, private pay"></label>
-      <label class="f6 end">Anything Else<textarea id="note"></textarea></label>
-      <label class="trap" aria-hidden="true">Leave this empty<input id="website" tabindex="-1" autocomplete="off"></label>
-      <div class="said" id="said" hidden></div>
-      <div class="sendrow"><span>Used only to contact you about beta testing TripProof. Answered by a person.</span>
-        <button class="btn go" id="send" type="submit">File This Form</button></div>
-    </form>
+    <div class="form-sheet signup">
+      <span class="lbl">Four Steps To Open Your Account</span>
+      <ol class="typed">
+        <li>Account information</li>
+        <li>Subscription</li>
+        <li>Payment card</li>
+        <li>Terms of Service</li>
+      </ol>
+      <div class="btns"><a class="btn go" href="https://portal.tripproofonline.com/apply">Sign Up</a><a class="btn out" href="/pricing/">See Pricing</a></div>
+    </div>
   </div>
 </section>
 </main>
@@ -487,42 +465,6 @@ footer a.social:hover, footer a.social:focus-visible { color: #fff; }
   </div>
 </footer>
 
-<script>
-// The beta tester list is kept by the TripProof API.
-const API = 'https://dev.tripproofonline.com/api/testers'
-const LIVE = /(^|\.)tripproofonline\.com$/.test(location.hostname)
-const form = document.getElementById('signup'), said = document.getElementById('said'), send = document.getElementById('send')
-form.addEventListener('submit', async (e) => {
-  e.preventDefault()
-  said.hidden = true
-  const v = (id) => document.getElementById(id).value.trim()
-  const body = { company: v('company'), name: v('name'), email: v('email'), phone: v('phone'), state: v('state'),
-                 fleet: v('fleet'), brokers: v('brokers'), note: v('note'), website: v('website') }
-  const missing = !body.company ? 'company' : !body.name ? 'name' : !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(body.email) ? 'email' : null
-  if (missing) {
-    said.textContent = missing === 'email' ? 'Give an email address we can reach you at.'
-      : missing === 'name' ? 'Give your name.' : 'Give your company name.'
-    said.hidden = false
-    document.getElementById(missing).focus()
-    return
-  }
-  send.disabled = true; send.textContent = 'Filing…'
-  try {
-    if (LIVE) {
-      const r = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
-      if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail || 'That did not go through. Try again, or email support@tripproofonline.com.')
-    }
-    const done = document.createElement('div')
-    done.className = 'done'
-    done.innerHTML = '<b>Filed. You are on the list.</b><p></p><div class="stamp">RECEIVED</div>'
-    done.querySelector('p').textContent = `Thank you, ${body.name}. We will be in touch at ${body.email} as beta testing opens.`
-    form.replaceChildren(done)
-  } catch (x) {
-    said.textContent = x.message
-    said.hidden = false
-    send.disabled = false; send.textContent = 'File This Form'
-  }
-})
-</script>
+<script src="/visit.js" defer></script>
 </body>
 </html>

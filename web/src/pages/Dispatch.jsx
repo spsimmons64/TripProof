@@ -69,17 +69,22 @@ export default function Dispatch() {
   // Coming back from a trip's page: the day it was on, with its dialog open again.
   const returned = useLocation().state
   const [day, setDay] = useState(() => returned?.day || ymd(new Date()))
+  // Which base is being dispatched (Company > Bases): '' is every base this login has.
+  const [baseList] = useLoad(() => api.get('/company/bases'), [])
+  const myBases = (baseList?.bases || []).filter((b) => !baseList.mine || baseList.mine.includes(b.recordid))
+  const [base, setBase] = useState('')
+  const onBase = base ? `&base=${base}` : ''
   const [data, error, reload] = useLoad(async () => {
     const [board, roster, attention, requests] = await Promise.all([
-      api.get(`/dispatch/board?day=${day}&state=all&pagesize=200&sort=pickupat&dir=asc`),
-      api.get(`/shifts?day=${day}`),
+      api.get(`/dispatch/board?day=${day}&state=all&pagesize=200&sort=pickupat&dir=asc${onBase}`),
+      api.get(`/shifts?day=${day}${onBase}`),
       // Whatever will not settle itself, from any day - the board above is one day only.
-      api.get('/dispatch/board?state=attention&pagesize=200&sort=pickupat&dir=asc'),
+      api.get(`/dispatch/board?state=attention&pagesize=200&sort=pickupat&dir=asc${onBase}`),
       // Trips facilities have asked for, from any day, waiting on Accept or Decline.
       api.get('/dispatch/requests'),
     ])
     return { ...board, roster, attention: attention.items, requests: requests.items }
-  }, [day])
+  }, [day, base])
   const [assigning, setAssigning] = useState(null)
   const [returning, setReturning] = useState(null)
   const [confirming, setConfirming] = useState(null)   // a returned trip the broker has confirmed
@@ -390,6 +395,17 @@ export default function Dispatch() {
           <button type="button" className="chip" title="The day after" aria-label="The day after"
             onClick={() => setDay(shift(day, 1))}><ChevronRight size={16} /></button>
         </div>
+        {myBases.length > 1 && (
+          <div className="segs" role="group" aria-label="Base">
+            <button type="button" className={`chip${base === '' ? ' on' : ''}`} onClick={() => setBase('')}>
+              {baseList.mine ? 'My Bases' : 'All Bases'}
+            </button>
+            {myBases.map((b) => (
+              <button key={b.recordid} type="button" className={`chip${base === b.recordid ? ' on' : ''}`}
+                onClick={() => setBase(b.recordid)}>{b.name}</button>
+            ))}
+          </div>
+        )}
         {data && !(data.roster.oncall || []).length && <span className="nooncall">No Drivers On Call {day === ymd(new Date()) ? 'Today' : 'This Day'}</span>}
         <div className="row pushright">
           <button type="button" onClick={() => setOnCall(true)}>
@@ -493,7 +509,7 @@ export default function Dispatch() {
         )
       })()}
       {planning && (
-        <AutoAssignDialog day={day} legids={chosen.map((l) => l.legid)}
+        <AutoAssignDialog day={day} base={base} legids={chosen.map((l) => l.legid)}
           assigned={(data?.items || []).filter((l) => l.driverid && l.pickupat && !l.cancelled && l.pickupat.slice(0, 10) === day)}
           onClose={() => setPlanning(false)}
           // A broker's trip that gave way: Auto Assign closes and the trip goes back to the broker.
@@ -794,14 +810,14 @@ function GpsLine({ at, now }) {
 const priorityOf = (p) => (p.priority === 'critical' ? 'Critical' : p.priority === 'soon' ? 'Due Soon'
   : `Booked ${tzDateTime(p.confirmedat)}`)
 
-function AutoAssignDialog({ day, legids, assigned = [], onClose, onDone, onReturn }) {
+function AutoAssignDialog({ day, base, legids, assigned = [], onClose, onDone, onReturn }) {
   const [proposal, setProposal] = useState(null)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState(null)
   const [refused, setRefused] = useState(null)
   const [whyNot, setWhyNot] = useState(null)   // the trip nobody could take, opened to see why
   // First: who is driving today. Every hired driver, ticked unless out - or as ticked this morning.
-  const [crew, crewError] = useLoad(() => api.get(`/dispatch/crew?day=${day}`), [day])
+  const [crew, crewError] = useLoad(() => api.get(`/dispatch/crew?day=${day}${base ? `&base=${base}` : ''}`), [day, base])
   const [ticks, setTicks] = useState(null)
   const [planning, setPlanning] = useState(false)
   const [novehicle, setNovehicle] = useState([])
@@ -810,9 +826,9 @@ function AutoAssignDialog({ day, legids, assigned = [], onClose, onDone, onRetur
   const go = async () => {
     setBusy(true); setErr(null)
     try {
-      const got = await api.post('/dispatch/crew', { day, driverids: [...on] })
+      const got = await api.post('/dispatch/crew', { day, driverids: [...on], base: base || null })
       setNovehicle(got.novehicle); setPlanning(true)
-      setProposal((await api.post('/dispatch/autoplan', { day, legids })).proposal)
+      setProposal((await api.post('/dispatch/autoplan', { day, legids, base: base || null })).proposal)
     } catch (e) { setErr(e.message) } finally { setBusy(false) }
   }
   if (!planning) {

@@ -39,6 +39,10 @@ class Settings(BaseSettings):
     # Where people reach the web app; invitation links point here.
     public_url: str = "http://localhost:8080"
 
+    # MTM Link, the same for every company: UAT until MTM issues the production addresses.
+    mtm_idp_url: str = "https://idp.mtmlink-uatmain.net/connect/token"
+    mtm_api_url: str = "https://api.mtmlink-uatmain.net/"
+
     # Outgoing mail for invitations. With no SMTP_HOST, nothing is sent and the admin portal shows
     # the invitation link to copy instead (fine for development, not for production).
     smtp_host: str = ""
@@ -97,6 +101,8 @@ class Settings(BaseSettings):
     bandwidth_callback_secret: str = ""   # the private part of the address Bandwidth reports results to
     # The on-call driver's texts (app/willcall.py), looked for once a minute in the API process.
     oncall_texts: bool = True
+    # MTM Link's own loop (app/mtmsend.py): steps sent to MTM, retried, and every line pulled hourly.
+    broker_jobs: bool = True
     # A pretend card processor, for trying the payment portal with no merchant account. Never set
     # where real money is taken: anybody holding an invoice link could mark it paid.
     pay_simulator: bool = False

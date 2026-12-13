@@ -23,6 +23,7 @@ if INTEGRATION:
     os.environ["DB_USER"] = os.environ.get("TEST_DB_USER", "tripproof")
     os.environ["DB_PASSWORD"] = os.environ.get("TEST_DB_PASSWORD", "")
     os.environ["DB_NAME"] = os.environ["TEST_DB_NAME"]
+os.environ["BROKER_JOBS"] = "false"      # tests send to MTM by calling mtmsend.deliver()
 os.environ.setdefault("JWT_SECRET", "test-secret-" + "x" * 32)
 os.environ.setdefault("PHI_KEYS", "1:" + base64.b64encode(os.urandom(32)).decode())
 os.environ["STORAGE_PATH"] = tempfile.mkdtemp(prefix="tripproof-test-")
@@ -38,6 +39,7 @@ os.environ["ONCALL_TEXTS"] = "false"
 os.environ["PAY_SIMULATOR"] = "false"
 os.environ["BANDWIDTH_CLIENT_ID"] = ""      # never text a real phone from a test run
 os.environ["BANDWIDTH_CALLBACK_SECRET"] = ""
+os.environ["FCM_CREDENTIALS"] = ""          # never push to a real phone from a test run
 
 
 @pytest.fixture(scope="session")

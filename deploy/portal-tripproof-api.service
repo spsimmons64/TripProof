@@ -1,0 +1,38 @@
+[Unit]
+Description=TripProof API (portal.tripproofonline.com - production)
+After=network-online.target mariadb.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=spsimmons
+Group=www-data
+UMask=0027
+WorkingDirectory=/applications/portal.tripproofonline.com/api
+EnvironmentFile=/applications/portal.tripproofonline.com/.env
+
+# The venv is run through its own python, never through the bin/ scripts: those carry an absolute
+# shebang from wherever the venv was built, and this one was built in a staging directory.
+ExecStartPre=/applications/portal.tripproofonline.com/venv/bin/python -m app.cli migrate
+ExecStart=/applications/portal.tripproofonline.com/venv/bin/python -m uvicorn app.main:app \
+    --host 127.0.0.1 --port 8011 --proxy-headers --forwarded-allow-ips 127.0.0.1
+
+Restart=always
+RestartSec=3
+KillSignal=SIGINT
+TimeoutStopSec=30
+# A new server applies every migration before it starts: far longer than the 90-second default.
+TimeoutStartSec=15min
+
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=read-only
+ReadWritePaths=/applications/portal.tripproofonline.com/storage
+
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=portal-tripproof-api
+
+[Install]
+WantedBy=multi-user.target

@@ -51,6 +51,11 @@ export default function Users() {
     return (x > y ? 1 : -1) * flip
   })
   const page = shown.slice((g.page - 1) * g.pagesize, g.page * g.pagesize)
+  // A Bases column only where there is more than one base to tell apart.
+  const choices = data.basechoices || []
+  const manyBases = choices.length > 1
+  const baseNames = (u) => (['owner', 'admin'].includes(u.role) || !u.bases ? 'All Bases'
+    : u.bases.split(',').map((id) => choices.find((b) => b.recordid === id)?.name).filter(Boolean).join(', '))
 
   return (
     <div className="fill">
@@ -77,6 +82,7 @@ export default function Users() {
           // Read, not operated. A dropdown in every row offers to change somebody's access
           // with one stray click and says nothing about who they are.
           { id: 'role', label: 'Role', width: 150 },
+          ...(manyBases ? [{ id: 'bases', label: 'Bases', width: '16%', sortable: false }] : []),
           { id: 'lastlogin', label: 'Last signed in', width: 150 },
           { id: 'deleted', label: 'State', width: 110 },
           { id: 'act', label: '', srLabel: 'Actions', width: 300, sortable: false },
@@ -91,6 +97,7 @@ export default function Users() {
           <b>{u.name}{u.recordid === data.me ? ' (you)' : ''}</b>,
           <Email address={u.email} />,
           ROLE_NAME[u.role] || u.role,
+          ...(manyBases ? [baseNames(u)] : []),
           u.lastlogin ? date(u.lastlogin) : u.passwordset ? 'Never' : 'Invited, not used',
           <span className={u.deleted ? 'st-inactive' : 'st-active'}>
             {u.deleted ? 'Closed' : 'Active'}
@@ -112,6 +119,7 @@ export default function Users() {
       {editing && (
         <UserDialog held={editing} isme={editing.recordid === data.me}
           companyroles={data.companyroles || {}}
+          basechoices={data.basechoices || []}
           onReset={() => invite(editing)}
           onClose={() => setEditing(null)}
           onDone={(r) => {
@@ -166,7 +174,7 @@ function SignedDocuments({ who }) {
 // One login, added or corrected. The same dialog either way: what a user IS - their name and
 // what they may do - is the same question whether it is being asked for the first time or
 // put right afterwards.
-function UserDialog({ held, isme, companyroles, onReset, onClose, onDone }) {
+function UserDialog({ held, isme, companyroles, basechoices, onReset, onClose, onDone }) {
   const made = Boolean(held.recordid)
   const was = heldRoles(held.heldroles)
   const [v, setV] = useState({
@@ -179,6 +187,18 @@ function UserDialog({ held, isme, companyroles, onReset, onClose, onDone }) {
   const [roles, setRoles] = useState(Object.keys(was))
   const toggle = (r) => () => setRoles(roles.includes(r)
     ? roles.filter((x) => x !== r) : [...roles, r])
+  // The bases a staff login dispatches (Company > Bases). None ticked is every base; the owner
+  // and admins always have every base.
+  const wasBases = held.bases ? held.bases.split(',') : []
+  const [bases, setBases] = useState(wasBases)
+  const flipBase = (b) => () => setBases(bases.includes(b) ? bases.filter((x) => x !== b) : [...bases, b])
+  const everyBase = ['owner', 'admin'].includes(v.role)
+  const saveBases = async (userid) => {
+    const want = everyBase ? [] : bases
+    if (want.length !== wasBases.length || want.some((b) => !wasBases.includes(b))) {
+      await api.put(`/account/users/${userid}/bases`, { baseids: want })
+    }
+  }
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState(null)
   const set = (k) => (e) => setV({ ...v, [k]: e.target.value })
@@ -204,10 +224,12 @@ function UserDialog({ held, isme, companyroles, onReset, onClose, onDone }) {
         await api.patch(`/account/users/${held.recordid}`,
           { name: v.name.trim(), ...(isme ? {} : { role: v.role }), mobile: v.mobile, dispatchalerts: v.dispatchalerts })
         await saveRoles(held.recordid)
+        await saveBases(held.recordid)
         onDone(null)
       } else {
         const made2 = await api.post('/account/users', { ...v, name: v.name.trim() })
         await saveRoles(made2.recordid)
+        await saveBases(made2.recordid)
         onDone(made2)
       }
     } catch (e) { setErr(e.message); setBusy(false) }
@@ -258,6 +280,25 @@ function UserDialog({ held, isme, companyroles, onReset, onClose, onDone }) {
             <span>Text Me Dispatch Alerts</span>
           </label>
         </div>
+
+        {basechoices.length > 1 && (
+          <section>
+            <h3 className="formsection">Bases</h3>
+            <div className="appointlist">
+              {everyBase ? (
+                <label className="field check">
+                  <input type="checkbox" checked disabled />
+                  <span>All Bases</span>
+                </label>
+              ) : basechoices.map((b) => (
+                <label className="field check" key={b.recordid}>
+                  <input type="checkbox" checked={bases.includes(b.recordid)} onChange={flipBase(b.recordid)} />
+                  <span>{b.name}</span>
+                </label>
+              ))}
+            </div>
+          </section>
+        )}
 
         {Object.keys(companyroles).length > 0 && (
           <section>

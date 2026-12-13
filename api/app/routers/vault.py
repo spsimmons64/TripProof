@@ -255,6 +255,9 @@ class DriverIn(BaseModel):
     emergencyphone: str | None = None
     hiredon: date | None = None
     terminatedon: date | None = None
+    # The base the driver works from (Company > Bases). Left out, what is on file stays; empty is
+    # the main base.
+    baseid: str | None = None
     # One ordered answer, because the three thresholds are nested and separate boxes could say
     # things that cannot be true - a CDL vehicle that is not a commercial motor vehicle.
     # noncmv | cmv | cdl | cdlheavy. Left out (None), what is on file stays: it is set in DOT & CDL
@@ -303,17 +306,20 @@ def list_drivers(q: str | None = None, status: str | None = None, sort: str = "n
     page = max(page, 1)
     direction = "DESC" if dir.lower() == "desc" else "ASC"
     order_by = f"{DRIVER_SORTS.get(sort, 'd.lastname')} {direction}, d.lastname ASC, d.firstname ASC, d.recordid ASC"
+    from app import bases as basesmod
+    bclause, bparams = basesmod.unit_filter(basesmod.of_user(conn, user), "d")
     where = ["d.accountid = :a", "d.deleted IS NULL",
              "(:q IS NULL OR CONCAT_WS(' ', d.firstname, d.lastname, d.externalid, d.drivernumber,"
              " d.licensenumber) LIKE CONCAT('%', :q, '%'))",
-             "(:s IS NULL OR d.status = :s)"]
-    params = {"a": acct, "q": q or None, "s": status or None}
+             "(:s IS NULL OR d.status = :s)", bclause]
+    params = {"a": acct, "q": q or None, "s": status or None, **bparams}
     clause = " AND ".join(where)
     total = row(conn, f"SELECT COUNT(*) AS n FROM drivers d WHERE {clause}", **params)["n"]
     items = rows(conn, f"""
         SELECT d.recordid, d.externalid, d.drivernumber, d.firstname, d.lastname, d.status,
                d.licensenumber, d.licensestate, d.licenseclass, d.endorsements,
-               d.email, d.phone, d.hiredon, d.terminatedon, d.stub
+               d.email, d.phone, d.hiredon, d.terminatedon, d.stub,
+               (SELECT b.name FROM bases b WHERE b.recordid = {basesmod.unit_base_sql('d')}) AS basename
         FROM drivers d WHERE {clause}
         ORDER BY {order_by}
         LIMIT :lim OFFSET :off
@@ -348,7 +354,8 @@ def list_drivers(q: str | None = None, status: str | None = None, sort: str = "n
             d["candrive"] = gate["candrive"]
             d["disqualified"] = gate["disqualified"]
             d["stopcount"] = len(gate["stops"])
-    return {"total": total, "page": page, "pagesize": pagesize, "items": items}
+    manybases = (row(conn, "SELECT COUNT(*) AS n FROM bases WHERE accountid = :a", a=acct) or {}).get("n", 0) > 1
+    return {"total": total, "page": page, "pagesize": pagesize, "items": items, "manybases": manybases}
 
 
 def _driver_phone(body: DriverIn):
@@ -4198,6 +4205,8 @@ def driver_requirements(driverid: str, user: dict = Depends(current_user),
     driver = _applicant(conn, acct, driverid)
     gathered = factset.assemble(conn, acct, driverid)
     items = rules.for_driver(conn, acct, driverid, gathered["facts"], today=localnow(user["timezone"]).date())
+    # Why a driver is barred under the drug and alcohol rules is for the owner, an admin and the DER.
+    items = eligibility.guard(conn, user, items)
 
     # Before somebody is hired, the only question on the table is whether they can be. A road test
     # due on their first day and an annual review due twelve months in are real obligations and
@@ -4446,7 +4455,7 @@ def driver_standing(driverid: str, user: dict = Depends(current_user),
     acct = user["accountid"]
     gathered = factset.assemble(conn, acct, driverid)
     items = rules.for_driver(conn, acct, driverid, gathered["facts"])
-    gate = _gate(conn, acct, driverid, items, gathered["facts"])
+    gate = eligibility.guard_gate(conn, user, _gate(conn, acct, driverid, items, gathered["facts"]))
     return {"candrive": gate["candrive"], "stops": gate["stops"],
             # What the banner shouts about. Everything in `stops` keeps a driver out of a vehicle;
             # only these say something came back against them.
@@ -4463,7 +4472,8 @@ def driver_dashboard(driverid: str, user: dict = Depends(current_user),
     gathered = factset.assemble(conn, acct, driverid)
     items = rules.for_driver(conn, acct, driverid, gathered["facts"])
     today = localnow(user["timezone"]).date()
-    gate = _gate(conn, acct, driverid, items, gathered["facts"])
+    items = eligibility.guard(conn, user, items)
+    gate = eligibility.guard_gate(conn, user, _gate(conn, acct, driverid, items, gathered["facts"]))
     # Which obligations are live depends on where the driver already is.
     #
     # Before hiring, only what bears on the decision. The I-9, the trainings and the annual review
@@ -5070,9 +5080,11 @@ def _write_driver(conn: Connection, accountid: str, driverid: str, body: DriverI
                operation = COALESCE(:operation, operation),
                endorsementsneeded = IF(:keepneeds, endorsementsneeded, :needs),
                englishproficient = :english, stub = 0,
+               baseid = IF(:keepbase, baseid,
+                           (SELECT b.recordid FROM bases b WHERE b.recordid = :base AND b.accountid = :a)),
                updated = :now
         WHERE recordid = :id AND accountid = :a AND deleted IS NULL
-    """, id=driverid, a=accountid, ext=body.externalid or None, f=body.firstname, l=body.lastname, dob=body.dob,
+    """, keepbase=int("baseid" not in body.model_fields_set), base=body.baseid or None, id=driverid, a=accountid, ext=body.externalid or None, f=body.firstname, l=body.lastname, dob=body.dob,
         lic=body.licensenumber, ls=body.licensestate, em=body.email, ph=body.phone,
         en=(body.emergencyname or None), ep=(body.emergencyphone or None),
         h=body.hiredon, t=body.terminatedon, a1=body.address1, a2=body.address2, city=body.city,

@@ -35,7 +35,7 @@ from sqlalchemy.engine import Connection
 
 from app import invitations
 from app.config import settings
-from app import dispatch
+from app import dispatch, mtmsend
 from app.db import get_conn, newid, row, rows, run, saved, utcnow, localnow
 from app.security import client_ip, hash_password, verify_password
 
@@ -664,6 +664,9 @@ def move_leg(legid: str, body: StateIn, request: Request,
             run(conn, "UPDATE triplegs SET gps = 1 WHERE recordid = :l", l=legid)
         _settle_verify(conn, driver["accountid"], leg["tripid"])
 
+    # A trip MTM gave us: the step goes to MTM once this is saved.
+    mtmsend.step(conn, driver["accountid"], legid, body.state, now, body.latitude, body.longitude,
+                 body.signature)
     _place(conn, driver, body, legid)
     saved(conn)
     return {"ok": True, "state": body.state}
@@ -754,7 +757,7 @@ def positions(body: Fixes, driver: dict = Depends(current_driver),
 
     Capped per call. A device that has been offline for a day should send its backlog in pieces
     rather than in one request nobody can time out of."""
-    kept = 0
+    kept, latest = 0, None
     for fix in body.fixes[:200]:
         if fix.latitude is None or fix.longitude is None:
             continue
@@ -765,6 +768,9 @@ def positions(body: Fixes, driver: dict = Depends(current_driver),
         """, id=newid(), a=driver["accountid"], d=driver["recordid"], lat=fix.latitude,
             lng=fix.longitude, on=_taken(fix.at), now=utcnow())
         kept += 1
+        latest = fix if latest is None or _taken(fix.at) >= _taken(latest.at) else latest
+    if latest is not None:
+        mtmsend.ping(conn, driver["accountid"], driver["recordid"], _taken(latest.at), latest.latitude, latest.longitude)
     saved(conn)
     return {"ok": True, "kept": kept}
 

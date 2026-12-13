@@ -1,5 +1,5 @@
 import { Navigate, NavLink, Route, Routes } from 'react-router-dom'
-import { ReceiptText, Building2, CreditCard, FileBadge, FlaskConical, Gauge, Handshake, Landmark, Scale, Users } from 'lucide-react'
+import { ReceiptText, Building2, CreditCard, FileBadge, FlaskConical, Gauge, Handshake, Landmark, MousePointerClick, Scale, Users } from 'lucide-react'
 import TopBar from '../components/TopBar.jsx'
 import Overview from './Overview.jsx'
 import Customers from './Customers.jsx'
@@ -12,6 +12,7 @@ import Plans from './Plans.jsx'
 import Gateways from './Gateways.jsx'
 import FeeSchedule from './FeeSchedule.jsx'
 import RuleReview from './RuleReview.jsx'
+import Visitors from './Visitors.jsx'
 
 export default function AdminApp({ user }) {
   const nav = [
@@ -19,7 +20,7 @@ export default function AdminApp({ user }) {
       ['/admin/brokers', Handshake, 'Brokers'], ['/admin/testers', FlaskConical, 'Testers']]],
     ['Compliance', [['/admin/credentialtypes', FileBadge, 'Document types'],
       ['/admin/rules', Scale, 'Rule review']]],
-    ['Reports', []],
+    ['Reports', [['/admin/visitors', MousePointerClick, 'Website Visitors']]],
     ['Setup', [['/admin/plans', CreditCard, 'Subscription plans'], ['/admin/fees', ReceiptText, 'Fee Schedule'],
       ['/admin/gateways', Landmark, 'Payment gateways'],
       ['/admin/users', Users, 'Users']]],
@@ -51,6 +52,7 @@ export default function AdminApp({ user }) {
           <Route path="/admin/gateways" element={<Gateways />} />
           <Route path="/admin/fees" element={<FeeSchedule />} />
           <Route path="/admin/rules" element={<RuleReview />} />
+          <Route path="/admin/visitors" element={<Visitors />} />
           <Route path="*" element={<Navigate to="/admin" />} />
         </Routes>
       </main>

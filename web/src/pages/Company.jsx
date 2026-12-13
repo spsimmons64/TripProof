@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Building2, FileCheck2, IdCard, MapPinned, Plug, Receipt, Route, ShieldCheck, SlidersHorizontal } from 'lucide-react'
 import { api } from '../lib/api.js'
 import { DotSetupButton } from '../components/DotSetup.jsx'
 import { Loading, useLoad } from '../components/ui.jsx'
@@ -9,7 +10,8 @@ import { useLocation, useNavigate } from 'react-router-dom'
 import { useUser } from '../App.jsx'
 import Qualifications from './Qualifications.jsx'
 import CompanyRequirements from './CompanyRequirements.jsx'
-import MerchantConnect from './MerchantConnect.jsx'
+import BrokerConnections from './BrokerConnections.jsx'
+import Bases from './Bases.jsx'
 import BackgroundChecks from './BackgroundChecks.jsx'
 import Billing from './Billing.jsx'
 import OperatingProfile from './OperatingProfile.jsx'
@@ -38,19 +40,20 @@ const asChoice = (answer) => (answer === null || answer === undefined ? '' : (an
 // Billing is listed only where the person can see it. A tab that opens on "you may not look at
 // this" is worse than no tab.
 const tabsFor = (role) => [
-  ['profile', 'Company'],
-  ['operations', 'Operations'],
-  ['operating-profile', 'Operating Profile'],
-  ['qualifications', 'Driver Qualifications'],
-  ['requirements', 'Company Requirements'],
+  ['profile', 'Company', Building2],
+  ['operations', 'Operations', SlidersHorizontal],
+  ['operating-profile', 'Operating Profile', Route],
+  ['qualifications', 'Driver Qualifications', IdCard],
+  ['requirements', 'Company Requirements', FileCheck2],
   // Merchant Connect holds the company's own merchant keys, so it is shown to the same
   // people Billing is - and for the same reason. A tab that opens on "you may not look at
   // this" is worse than no tab.
   // Background Checks sits with these for the same reason: it holds the key to an account that
   // can spend the company's money, and shows that account's invoices.
   ...(['owner', 'admin'].includes(role)
-    ? [['screening', 'Background Checks'], ['merchant', 'Merchant Connect'],
-       ['billing', 'Billing']] : []),
+    // Merchant Connect ('merchant', CreditCard) is off the menu for the time being.
+    ? [['bases', 'Bases', MapPinned], ['screening', 'Background Checks', ShieldCheck],
+       ['brokers', 'Broker Connections', Plug], ['billing', 'Billing', Receipt]] : []),
 ]
 
 export default function Company({ tab = 'profile' }) {
@@ -62,27 +65,30 @@ export default function Company({ tab = 'profile' }) {
   const here = pathname.replace(/^\/company\//, '').replace(/^\//, '')
   const on = TABS.some(([k]) => k === here) ? here : tab
   return (
-    <div className="stack companypage">
-      {/* The tabs pin to the top; each tab prints its own heading underneath, the way every other
-          page in this application does. */}
-      <header className="companyhead">
-        <nav className="tabs companytabs" aria-label="Company settings">
-          {TABS.map(([key, label]) => (
+    <div className="companypage">
+      {/* The sections down the left, as a driver's file lists its own; each section prints its own
+          heading on the right. */}
+      <div className="reviewbody">
+        <nav className="reviewnav card" aria-label="Company settings">
+          {TABS.map(([key, label, Icon]) => (
             <button key={key} type="button" className={on === key ? 'on' : undefined}
               onClick={() => navigate(key === 'profile' ? '/company' : `/company/${key}`)}>
-              {label}
+              <Icon size={15} /> {label}
             </button>
           ))}
         </nav>
-      </header>
-      {on === 'profile' && <CompanyProfile />}
-      {on === 'operations' && <Operations />}
-      {on === 'operating-profile' && <OperatingProfile />}
-      {on === 'qualifications' && <Qualifications />}
-      {on === 'requirements' && <CompanyRequirements />}
-      {on === 'screening' && <BackgroundChecks />}
-      {on === 'merchant' && <MerchantConnect />}
-      {on === 'billing' && <Billing />}
+        <div className="reviewcols companysection">
+          {on === 'profile' && <CompanyProfile />}
+          {on === 'operations' && <Operations />}
+          {on === 'operating-profile' && <OperatingProfile />}
+          {on === 'qualifications' && <Qualifications />}
+          {on === 'requirements' && <CompanyRequirements />}
+          {on === 'screening' && <BackgroundChecks />}
+          {on === 'brokers' && <BrokerConnections />}
+          {on === 'bases' && <Bases />}
+          {on === 'billing' && <Billing />}
+        </div>
+      </div>
     </div>
   )
 }

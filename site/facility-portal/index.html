@@ -37,14 +37,6 @@ h1, h2, h3, p { margin: 0; }
 a { color: var(--steel); }
 :focus-visible { outline: 3px solid var(--orange); outline-offset: 3px; }
 
-/* Coming soon banner */
-.banner { background: var(--orange); color: #1b0c02; }
-.banner .in { display: flex; align-items: center; justify-content: center; gap: 16px; flex-wrap: wrap; padding-block: 11px; text-align: center; }
-.banner p { font: 700 15px/1.3 var(--head); letter-spacing: .02em; }
-.banner p b { font-weight: 700; text-transform: uppercase; letter-spacing: .12em; margin-right: 8px; }
-.banner a { display: inline-block; background: #1b0c02; color: #fff; padding: 9px 14px 8px; font: 700 13px/1 var(--head); letter-spacing: .1em;
-            text-transform: uppercase; text-decoration: none; }
-
 /* Preprinted header */
 .top { background: var(--steel); color: #fff; position: sticky; top: env(safe-area-inset-top, 0px); z-index: 20; }
 .top .in { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding-block: 14px; }
@@ -136,7 +128,7 @@ section { padding-block: 40px 76px; }
 .part h3 { font: 700 23px/1.1 var(--head); text-transform: uppercase; }
 .part ul { margin: 0; padding-left: 18px; display: grid; gap: 8px; color: var(--ink-2); font-size: 15.5px; }
 
-/* Beta tester form */
+/* Sign up */
 .apply { display: grid; grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr); gap: 48px; align-items: start; }
 .deal { display: grid; gap: 24px; }
 .deal h3 { font: 700 14px/1 var(--head); letter-spacing: .14em; text-transform: uppercase; color: var(--steel); margin-bottom: 10px; }
@@ -314,13 +306,6 @@ footer a.social:hover, footer a.social:focus-visible { color: #fff; }
 </head>
 <body>
 
-<div class="banner">
-  <div class="in">
-    <p><b>Coming Soon</b>Click "Become A Tester" to sign up for beta testing our product.</p>
-    <a href="/#apply">Become A Tester</a>
-  </div>
-</div>
-
 <header class="top">
   <div class="in">
     <a class="mark" href="/">TripProof Online<small>NEMT Dispatch, Compliance &amp; Billing Software.</small></a>
@@ -331,7 +316,7 @@ footer a.social:hover, footer a.social:focus-visible { color: #fff; }
       <a href="/pricing/">Pricing</a>
       <a href="/about/">About</a>
       <a href="/contact/">Contact</a>
-      <a class="login" href="https://dev.tripproofonline.com/login">Log In</a>
+      <a class="login" href="https://portal.tripproofonline.com/login">Log In</a>
     </nav>
   </div>
 </header>
@@ -348,7 +333,7 @@ footer a.social:hover, footer a.social:focus-visible { color: #fff; }
           <p class="lede">TripProof Online makes it easier for NEMT transportation providers to work directly with nursing homes, assisted living communities, dialysis centers, rehabilitation facilities, and other healthcare organizations.</p>
           <p class="lede">Instead of relying on phone calls, emails, and manually entered trip requests, your facility partners can securely log into TripProof and request transportation directly.</p>
           <p class="lede fp-bold">Your dispatch team remains in control of every trip.</p>
-          <div class="btns"><a class="btn go" href="/#apply">Apply to Become a Beta Tester</a><a class="btn out" href="/">Explore TripProof Online</a></div>
+          <div class="btns"><a class="btn go" href="https://portal.tripproofonline.com/apply">Sign Up</a><a class="btn out" href="/">Explore TripProof Online</a></div>
         </div>
       </div>
     </div>
@@ -428,9 +413,8 @@ footer a.social:hover, footer a.social:focus-visible { color: #fff; }
       <p class="fp-bold">Your facilities request the transportation. Your team controls the operation. TripProof connects the process.</p></div>
     <div class="form-sheet fp-close">
       <h2>Give Your Facility Partners a Better Scheduling Experience</h2>
-      <p>TripProof Online is currently recruiting NEMT transportation providers for beta testing.</p>
       <p>Discover how the Facility Scheduling Portal can help your company simplify transportation requests and support relationships with healthcare facilities.</p>
-      <div class="btns"><a class="btn go" href="/#apply">Apply to Become a Beta Tester</a><a class="btn out" href="/">Explore TripProof Online</a></div>
+      <div class="btns"><a class="btn go" href="https://portal.tripproofonline.com/apply">Sign Up</a><a class="btn out" href="/">Explore TripProof Online</a></div>
       <p class="fp-motto">Every Trip. Proven.</p>
     </div>
   </div>
@@ -449,5 +433,6 @@ footer a.social:hover, footer a.social:focus-visible { color: #fff; }
     </a>
   </div>
 </footer>
+<script src="/visit.js" defer></script>
 </body>
 </html>

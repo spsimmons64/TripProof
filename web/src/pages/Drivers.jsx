@@ -77,7 +77,8 @@ export default function Drivers() {
 
       {adding && <DriverForm onDone={(id) => { setAdding(false); if (id) navigate(`/drivers/${id}`); else reload() }} />}
 
-      <DataGrid columns={COLUMNS} rows={data?.items} rowKey={(d) => d.recordid} error={error}
+      <DataGrid columns={data?.manybases ? [...COLUMNS.slice(0, 3), { id: 'basename', label: 'Base', width: 130, sortable: false },
+          ...COLUMNS.slice(3)] : COLUMNS} rows={data?.items} rowKey={(d) => d.recordid} error={error}
         sort={g.sort} dir={g.dir} onSort={g.onSort} onRowClick={(d) => navigate(`/drivers/${d.recordid}`)}
         /* An application still being filled in is the driver's, not the office's: there is nothing
            to review and nothing to decide until they submit it. */
@@ -92,6 +93,7 @@ export default function Drivers() {
           d.disqualified
             ? <Badge state="disqualified">Disqualified</Badge>
             : <Badge state={driverState(d)} />,
+          ...(data?.manybases ? [d.basename || '-'] : []),
           driverType(d),
           <Phone number={d.phone} />,
           <Email address={d.email} />,

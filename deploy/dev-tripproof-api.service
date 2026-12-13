@@ -21,6 +21,8 @@ Restart=always
 RestartSec=3
 KillSignal=SIGINT
 TimeoutStopSec=30
+# A new server applies every migration before it starts: far longer than the 90-second default.
+TimeoutStartSec=15min
 
 NoNewPrivileges=true
 PrivateTmp=true

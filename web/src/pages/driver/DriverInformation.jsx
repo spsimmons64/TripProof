@@ -52,10 +52,14 @@ export function DriverInformation({ record, onSaved }) {
     engagement: record?.engagement || '',
     licensenumber: record?.licensenumber || '', licensestate: record?.licensestate || '',
     licenseclass: record?.licenseclass || '', endorsements: record?.endorsements || '',
+    baseid: record?.baseid || '',
   }))
   const [busy, setBusy] = useState(false)
   const [saved, setSaved] = useState(false)
   const [err, setErr] = useState(null)
+  // The base the driver works from, where the company has more than one (Company > Bases).
+  const [baseList] = useLoad(() => api.get('/company/bases'), [])
+  const bases = baseList?.bases || []
   if (!record) return <div className="card qualcard"><h3>Driver Information</h3></div>
 
   const set = (k) => (e) => { setSaved(false); setF({ ...f, [k]: e.target.value }) }
@@ -141,6 +145,14 @@ export function DriverInformation({ record, onSaved }) {
               <option value="subcontracted">Supplied by a subcontracted provider</option>
             </select>
           </label>
+          {bases.length > 1 && (
+            <label className="field span-3">Base
+              <select value={f.baseid || bases.find((b) => b.ismain)?.recordid || ''}
+                onChange={(e) => { setSaved(false); setF({ ...f, baseid: e.target.value }) }}>
+                {bases.map((b) => <option key={b.recordid} value={b.recordid}>{b.name}</option>)}
+              </select>
+            </label>
+          )}
           {/* Four to a row: six columns do not divide into four equal fields. */}
           <div className="span-6 fourup">
             <label className="field span-1">Driver ID<input value={record.drivernumber || ''} disabled /></label>
@@ -283,6 +295,7 @@ function useAppAccess(record, onChanged) {
   }
   // The button goes in the Driver Information header beside Save; only what sending it reports -
   // a failure, a link to pass on, or that it went - shows below, and only when there is one.
+  if (record.status !== 'hired') return { button: null, body: null }
   return {
     button: (
       <button type="button" className="pill" disabled={busy || !record.email} onClick={send}>

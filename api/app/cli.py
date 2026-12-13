@@ -215,6 +215,25 @@ def daily_compliance():
           f"no longer qualified {out['notqualified']:,}")
 
 
+def pull_broker_trips():
+    """Every MTM connection's trips, read from MTM and brought into line. Run nightly."""
+    from app import mtm
+    done = mtm.pull_all()
+    failed = 0
+    for name, out in done:
+        if out is None:
+            continue
+        if "failed" in out:
+            failed += 1
+            print(f"{name}: FAILED - {out['failed']}")
+        else:
+            print(f"{name}: {mtm.pull_summary(out)}")
+    if not done:
+        print("no MTM connections to pull")
+    if failed:
+        raise SystemExit(1)
+
+
 def main():
     p = argparse.ArgumentParser(prog="app.cli")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -223,6 +242,7 @@ def main():
     sub.add_parser("screen-sam")
     sub.add_parser("daily-compliance")
     sub.add_parser("collect-screenings")
+    sub.add_parser("pull-broker-trips")
     cadm = sub.add_parser("create-admin")
     cadm.add_argument("--email", required=True)
     cadm.add_argument("--name", default="")
@@ -256,6 +276,8 @@ def main():
         daily_compliance()
     elif args.cmd == "collect-screenings":
         collect_screenings()
+    elif args.cmd == "pull-broker-trips":
+        pull_broker_trips()
     elif args.cmd == "import-requirements":
         import json
         from app import catalogimport

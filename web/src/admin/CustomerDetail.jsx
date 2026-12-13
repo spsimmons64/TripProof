@@ -11,6 +11,14 @@ import { Badge, Loading, Tile, useLoad } from '../components/ui.jsx'
 import { InvitationSent, Modal, clean, useCanEdit, useForm } from './common.jsx'
 import CustomerProfileForm from './CustomerProfile.jsx'
 
+const MTM_OUTCOME = {
+  booked: 'Booked', updated: 'Updated', cancelled: 'Canceled', alreadycancelled: 'Already Canceled',
+  stale: 'Older Than Ours', unknowntrip: 'Not On File', cancelledunbooked: 'Canceled Before Booked',
+  cancelledhere: 'Canceled By The Office', notripid: 'No Trip ID', unknownevent: 'Unknown Event',
+  notlisted: 'Canceled - No Longer Listed By MTM', unsigned: 'Refused - Signature Did Not Match',
+  noshow: 'No-Show', alreadynoshow: 'Already No-Show',
+}
+
 export default function CustomerDetail() {
   const { id } = useParams()
   const [a, error, reload] = useLoad(() => api.get(`/admin/accounts/${id}`), [id])
@@ -128,6 +136,67 @@ export default function CustomerDetail() {
             <td className="num">{a.dot.on ? money(a.dot.monthly) : '-'}</td>
           </tr></tbody>
         </table></div>
+      </div>
+
+      <div className="card">
+        <div className="row" style={{ justifyContent: 'space-between', marginBottom: 12 }}>
+          <h2 style={{ margin: 0 }}>MTM Link</h2>
+        </div>
+        {a.mtm.length === 0 ? <div className="muted">No MTM state lines.</div> : (
+          <div className="tablewrap"><table>
+            <thead><tr><th>State</th><th>Webhook URL</th><th>Webhook Secret (SHA256)</th><th>Credentials</th>
+              <th>Last Test</th><th>Last Trip Received</th><th>Last Pull</th></tr></thead>
+            <tbody>{a.mtm.map((m) => (
+              <tr key={m.contractid}>
+                <td>{m.state}</td>
+                {m.connected ? <>
+                  <td className="keepcase">{m.webhookurl}</td>
+                  <td className="keepcase">{m.webhooksecret}</td>
+                  <td>{m.credentials ? (m.active ? 'Entered' : 'Entered - Inactive') : 'Not Entered'}</td>
+                  <td>{m.testedon ? `${tzDateTime(m.testedon)} - ${m.testresult}` : 'N/A'}</td>
+                  <td>{m.lasteventon ? tzDateTime(m.lasteventon) : 'N/A'}</td>
+                  <td>{m.lastpullon ? `${tzDateTime(m.lastpullon)} - ${m.lastpullresult}` : 'N/A'}</td>
+                </> : <>
+                  <td colSpan={6}>
+                    {editable && <button type="button" onClick={async () => {
+                      await api.post(`/admin/accounts/${id}/mtm/${m.contractid}`, {}); reload()
+                    }}>Create Webhook</button>}
+                  </td>
+                </>}
+              </tr>
+            ))}</tbody>
+          </table></div>
+        )}
+        {a.mtm.some((m) => m.events?.length) && (
+          <div className="tablewrap" style={{ marginTop: 12 }}><table>
+            <thead><tr><th>Received</th><th>State</th><th>Event</th><th>MTM Trip</th><th>Result</th></tr></thead>
+            <tbody>{a.mtm.flatMap((m) => (m.events || []).map((e, i) => (
+              <tr key={`${m.contractid}${i}`}>
+                <td>{tzDateTime(e.received)}</td>
+                <td>{m.state}</td>
+                <td>{e.event}</td>
+                <td>{e.providertripid || '-'}</td>
+                <td>{e.outcome === 'failed' ? `Failed: ${e.error}` : MTM_OUTCOME[e.outcome] || (e.outcome || 'Waiting')}</td>
+              </tr>
+            )))}</tbody>
+          </table></div>
+        )}
+        {a.mtm.some((m) => m.sends?.length) && (
+          <div className="tablewrap" style={{ marginTop: 12 }}><table>
+            <thead><tr><th>Queued</th><th>State</th><th>Sent To MTM</th><th>MTM Trip</th><th>Result</th></tr></thead>
+            <tbody>{a.mtm.flatMap((m) => (m.sends || []).map((x, i) => (
+              <tr key={`${m.contractid}s${i}`}>
+                <td>{tzDateTime(x.queuedon)}</td>
+                <td>{m.state}</td>
+                <td>{x.what}</td>
+                <td>{x.providertripid}</td>
+                <td>{x.senton ? `Sent ${tzDateTime(x.senton)}`
+                  : x.givenupon ? `Not Sent: ${x.error}`
+                  : x.error ? `Retrying: ${x.error}` : 'Waiting'}</td>
+              </tr>
+            )))}</tbody>
+          </table></div>
+        )}
       </div>
 
       <div className="card">
