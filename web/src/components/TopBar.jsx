@@ -6,6 +6,7 @@ import { api } from '../lib/api.js'
 import { signOut } from '../lib/session.js'
 import { Modal } from '../admin/common.jsx'
 import TimeZoneSelect from './TimeZoneSelect.jsx'
+import ResetDemo from './ResetDemo.jsx'
 
 const POLL_MS = 60000
 const LEVEL_ICON = { bad: XCircle, warn: AlertTriangle, info: Info }
@@ -52,6 +53,7 @@ export default function TopBar({ user, admin }) {
       {/* Outside the brand: the brand is held to the sidebar's width, and the tag would wrap it. */}
       {admin && <span className="tag">Admin</span>}
       <div className="spacer" />
+      {!admin && user.demo && <ResetDemo />}
       <Notifications />
       <button type="button" className="whoami" onClick={() => setSettings(true)} title="My settings">
         <span className="muted">Signed in as</span> <b>{user.name}</b> <ChevronDown size={14} />

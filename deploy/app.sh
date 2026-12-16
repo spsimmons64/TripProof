@@ -18,7 +18,7 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 WEB="$ROOT/web"
-API="${API:-https://dev.tripproofonline.com}"
+API="${API:-https://portal.tripproofonline.com}"
 export JAVA_HOME="${JAVA_HOME:-$HOME/Android/jdk}"
 export ANDROID_HOME="${ANDROID_HOME:-$HOME/Android/Sdk}"
 
@@ -30,12 +30,30 @@ die() { printf '\n\033[1;31mSTOPPED: %s\033[0m\n' "$*"; exit 1; }
 
 PUSH=0
 [ -s "$WEB/android/app/google-services.json" ] && PUSH=1
-# The version the stores show, from package.json; the build number always goes up, so Play never
-# refuses one as older than the last: year, month, day, hour and ten-minute, Eastern time. (Play
-# allows up to 2100000000, so the full minute would not fit.)
+# Public version number from package.json.
 VERSION="$(node -p "require('$WEB/package.json').appVersion || '1.0.0'")"
-BUILD="$(TZ=America/New_York date +%y%m%d%H%M | cut -c1-9)"
 
+# Persistent Android build number.
+BUILD_FILE="$ROOT/deploy/.android-build-number"
+
+[ -f "$BUILD_FILE" ] || die "Android build number has not been initialized."
+
+# Prevent concurrent builds from assigning duplicate version codes.
+exec 9>"$BUILD_FILE.lock"
+flock -x 9
+
+LAST_BUILD="$(cat "$BUILD_FILE")"
+
+[[ "$LAST_BUILD" =~ ^(0|[1-9][0-9]{0,9})$ ]] \
+    || die "Invalid Android build number."
+
+BUILD=$((LAST_BUILD + 1))
+
+[ "$BUILD" -le 2100000000 ] \
+    || die "Google Play maximum version code exceeded."
+
+printf '%s\n' "$BUILD" > "$BUILD_FILE.tmp"
+mv "$BUILD_FILE.tmp" "$BUILD_FILE"
 say "Building the driver app for $API (notifications: $([ $PUSH = 1 ] && echo on || echo 'off - no google-services.json'))"
 cd "$WEB"
 VITE_API_BASE="$API" VITE_PUSH="$PUSH" npx vite build -c vite.app.config.js --logLevel warn

@@ -34,23 +34,23 @@ def _audit(conn, user, action, entitytype, entityid, detail=None, request: Reque
 @router.get("/overview")
 def overview(user: dict = Depends(platform_viewer), conn: Connection = Depends(get_conn)):
     counts = row(conn, """
-        SELECT (SELECT COUNT(*) FROM accounts WHERE platform = 0 AND deleted IS NULL) AS customers,
-               (SELECT COUNT(*) FROM accounts WHERE platform = 0 AND deleted IS NULL AND status = 'inactive') AS inactive,
-               (SELECT COUNT(*) FROM accounts WHERE platform = 0 AND deleted IS NULL AND status = 'setup') AS setup,
+        SELECT (SELECT COUNT(*) FROM accounts WHERE platform = 0 AND demo = 0 AND deleted IS NULL) AS customers,
+               (SELECT COUNT(*) FROM accounts WHERE platform = 0 AND demo = 0 AND deleted IS NULL AND status = 'inactive') AS inactive,
+               (SELECT COUNT(*) FROM accounts WHERE platform = 0 AND demo = 0 AND deleted IS NULL AND status = 'setup') AS setup,
                (SELECT COUNT(*) FROM users u JOIN accounts a ON a.recordid = u.accountid
-                 WHERE a.platform = 0 AND u.deleted IS NULL) AS users,
-               (SELECT COUNT(*) FROM drivers WHERE deleted IS NULL) AS drivers,
-               (SELECT COUNT(*) FROM vehicles WHERE deleted IS NULL) AS vehicles,
-               (SELECT COUNT(*) FROM trips WHERE deleted IS NULL) AS trips,
-               (SELECT COALESCE(SUM(billedamount), 0) FROM trips WHERE deleted IS NULL) AS billed,
-               (SELECT COALESCE(SUM(billedamount), 0) FROM tripexposure) AS atrisk,
+                 WHERE a.platform = 0 AND demo = 0 AND u.deleted IS NULL) AS users,
+               (SELECT COUNT(*) FROM drivers WHERE deleted IS NULL AND accountid NOT IN (SELECT recordid FROM accounts WHERE demo = 1)) AS drivers,
+               (SELECT COUNT(*) FROM vehicles WHERE deleted IS NULL AND accountid NOT IN (SELECT recordid FROM accounts WHERE demo = 1)) AS vehicles,
+               (SELECT COUNT(*) FROM trips WHERE deleted IS NULL AND accountid NOT IN (SELECT recordid FROM accounts WHERE demo = 1)) AS trips,
+               (SELECT COALESCE(SUM(billedamount), 0) FROM trips WHERE deleted IS NULL AND accountid NOT IN (SELECT recordid FROM accounts WHERE demo = 1)) AS billed,
+               (SELECT COALESCE(SUM(billedamount), 0) FROM tripexposure WHERE accountid NOT IN (SELECT recordid FROM accounts WHERE demo = 1)) AS atrisk,
                (SELECT COUNT(*) FROM credentialtypes WHERE active = 1) AS credentialtypes
     """)
     accounts = rows(conn, """
         SELECT a.recordid, a.name, a.status,
                (SELECT COUNT(*) FROM trips t WHERE t.accountid = a.recordid AND t.deleted IS NULL) AS trips,
                (SELECT COALESCE(SUM(e.billedamount), 0) FROM tripexposure e WHERE e.accountid = a.recordid) AS atrisk
-        FROM accounts a WHERE a.platform = 0 AND a.deleted IS NULL
+        FROM accounts a WHERE a.platform = 0 AND demo = 0 AND a.deleted IS NULL
         ORDER BY atrisk DESC LIMIT 8
     """)
     activity = rows(conn, """

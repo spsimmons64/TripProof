@@ -1484,7 +1484,8 @@ def stand(rule: dict, evidence: dict | None, today: date,
     # An exclusion screening is renewed by TripProof itself (the daily OIG and SAM jobs), so a trip
     # weeks ahead is not refused because this month's screening will have run out by then - it will
     # have been screened again. Judged as of today; on the day, the trip is judged as of the day.
-    if rule.get("evidencekind") == "exclusioncheck" and today > date.today():
+    # Known by where its answer is filed: the rule's evidence kind is "query" (it is one).
+    if (rule.get("evidencesource") or "").startswith("exclusioncheck:") and today > date.today():
         today = date.today()
 
     finding = (evidence.get("determination") or "").lower()

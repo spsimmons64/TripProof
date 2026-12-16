@@ -589,3 +589,17 @@ def test_a_drug_screen_filed_without_a_result_can_be_given_one(client, q):
         assert rules._evidence(conn, q["acct"], q["driver"], "credential:DRUG_SCREEN")["determination"] == "negative"
     assert client.put("/api/credentials/cred-screen-1/result", headers=q["h"],
                       json={"result": "maybe"}).status_code == 400
+
+
+def test_a_trip_weeks_ahead_is_not_refused_for_a_screening_tripproof_renews():
+    """The SAM check is good for three days and run again every day, so a trip next week is judged on
+    today's check; any other document is judged as of the trip's date."""
+    from datetime import timedelta
+    from app import rules
+    today = date.today()
+    checked = {"effectiveon": today, "expireson": today + timedelta(days=3), "determination": "clear"}
+    sam = {"code": "EXCLUSION_SAM_GOV", "evidencekind": "query", "evidencesource": "exclusioncheck:SAM_EXCLUSIONS",
+           "recurrence": "days", "recurrencedays": 3}
+    card = {**sam, "code": "CPR", "evidencekind": "credential", "evidencesource": "credential:CPR"}
+    assert rules.stand(sam, checked, today + timedelta(days=10))[0] != "expired"
+    assert rules.stand(card, checked, today + timedelta(days=10))[0] == "expired"

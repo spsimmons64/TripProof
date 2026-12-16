@@ -29,7 +29,7 @@ workflows:
       node: 22
       xcode: latest
       vars:
-        VITE_API_BASE: https://dev.tripproofonline.com
+        VITE_API_BASE: https://portal.tripproofonline.com
     scripts:
       - name: Firebase configuration
         script: |

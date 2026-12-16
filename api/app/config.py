@@ -108,6 +108,10 @@ class Settings(BaseSettings):
     pay_simulator: bool = False
     # Where routes are worked out (app/routing.py): an OSRM server. Empty means the public one.
     osrm_url: str = ""
+    # Mapbox Directions, for driving distance and the usual driving time. An access token from a Mapbox
+    # account; used from the server only, never sent to a browser. When set, it is used in place of
+    # the OSRM server above.
+    mapbox_token: str = ""
     # Certn, the screening vendor before them. Kept so orders placed through Certn can still be
     # read and still land; nothing new is ordered there.
     certn_api_key: str = ""

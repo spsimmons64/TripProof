@@ -59,7 +59,8 @@ def me(user: dict = Depends(current_user), conn: Connection = Depends(get_conn))
               AND d.doctype = 'SUPERVISOR_TRAINING_RECORD')
         LIMIT 1
     """, a=user["accountid"], u=user["recordid"])
-    return {**user, "subscription": sub, "owessupervisorrecord": bool(owes), "dotmodule": dot}
+    demo = bool((row(conn, "SELECT demo FROM accounts WHERE recordid = :a", a=user["accountid"]) or {}).get("demo"))
+    return {**user, "subscription": sub, "owessupervisorrecord": bool(owes), "dotmodule": dot, "demo": demo}
 
 
 class MeIn(BaseModel):

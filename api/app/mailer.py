@@ -19,6 +19,9 @@ from app.config import settings
 log = logging.getLogger("tripproof.mail")
 
 
+NOWHERE = ("@example.com", ".example.com", ".example", ".test", ".invalid")
+
+
 def configured() -> bool:
     return bool(settings.smtp_host)
 
@@ -32,6 +35,10 @@ def send(to: str, subject: str, html: str, text: str,
     background task has no database connection to render them from."""
     if not configured():
         log.info("SMTP not configured; not sending %r to %s", subject, to)
+        return False
+    # Reserved for examples (RFC 2606): the demo company's people and payers, never a real inbox.
+    if (to or "").strip().lower().rstrip(">").endswith(NOWHERE):
+        log.info("not sending %r to %s: an example address", subject, to)
         return False
     msg = EmailMessage()
     msg["From"] = settings.smtp_from

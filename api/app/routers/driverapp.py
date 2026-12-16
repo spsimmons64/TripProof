@@ -24,6 +24,7 @@
 #   request - an app is a thing somebody else can write.
 ###################################################################################################
 import json
+import logging
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
@@ -179,6 +180,14 @@ def sign_in(body: SignIn, request: Request, conn: Connection = Depends(get_conn)
                                  "The office has to give you one of your own before you can sign in.")
     held = usable[0] if usable else None
     if not held:
+        # What arrived, for working out why somebody cannot get in - never the password itself.
+        pw = body.password
+        logging.getLogger(__name__).warning(
+            "driver sign-in refused for %r: %d record(s) at that address, %d with a password and app access; "
+            "password %d characters%s%s", body.email, len(matched),
+            sum(1 for d in matched if d["passwordhash"] and d["appaccess"]), len(pw),
+            ", has spaces at an end" if pw != pw.strip() else "",
+            ", first letter is upper case" if pw[:1].isupper() else "")
         raise HTTPException(401, "That email and password do not match.")
     token = start_session(conn, held["recordid"])
     saved(conn)

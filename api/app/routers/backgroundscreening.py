@@ -208,6 +208,8 @@ def order_background_screening(driverid: str, body: ScreeningIn, request: Reques
     if open_already:
         raise HTTPException(409, "A screening is already running for this driver")
 
+    if (row(conn, "SELECT demo FROM accounts WHERE recordid = :a", a=acct) or {}).get("demo"):
+        raise HTTPException(409, "The demo company does not order real background checks.")
     try:
         placed = backgroundchecks.order(tier, driver, driver.get("email"), token)
     except backgroundchecks.ScreeningError as e:

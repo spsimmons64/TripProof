@@ -4,7 +4,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import settings
-from app.routers import (admin, apply, audits, auth, billing, dashboard, driverapp,
+from app.routers import (admin, apply, audits, auth, billing, dashboard, demo, driverapp,
                          driverapply, gps,
                          employerreply, live, notifications, operating, roadtestreply, rules,
                          signing, pay, smscallback, testers, contact, facility, tripbilling, trips,
@@ -33,7 +33,7 @@ for r in (auth, vault, companyusers, drugalcohol, employerinquiries, roadtest, h
           backgroundscreening, exposure, payers, vehicles, trips, dashboard, audits, rules, admin, notifications, apply, billing,
           driverapply, driverapp, signing, uploading, employerreply, roadtestreply,
           live, gps, operating, places, shifts, tripbilling, pay, smscallback, testers, contact, facility, mtmlink,
-          bases, sitevisits):
+          bases, sitevisits, demo):
     app.include_router(r.router)
 
 

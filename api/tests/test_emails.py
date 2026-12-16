@@ -73,7 +73,9 @@ def test_mailer_embeds_the_logo_inline(monkeypatch):
     monkeypatch.setattr(settings, "smtp_host", "smtp.example.test")
     monkeypatch.setattr(mailer.smtplib, "SMTP", FakeSMTP)
     subject, html, text = render()
-    assert mailer.send("jordan@example.com", subject, html, text) is True
+    # A reserved example address (the demo company's people) is never mailed.
+    assert mailer.send("jordan@example.com", subject, html, text) is False and not captured
+    assert mailer.send("jordan@gulfcoastcare.org", subject, html, text) is True
     msg = captured[0]
     assert msg["From"] == settings.smtp_from
     parts = {p.get_content_type(): p for p in msg.walk()}

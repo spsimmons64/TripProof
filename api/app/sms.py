@@ -49,6 +49,11 @@ def when(at: datetime | None) -> str:
     return f"{at:%-I:%M %p} on {at:%m/%d}" if at else "will-call"
 
 
+def _demo(conn: Connection, accountid: str) -> bool:
+    """The demo company texts nobody: its phone numbers are made up."""
+    return bool((row(conn, "SELECT demo FROM accounts WHERE recordid = :a", a=accountid) or {}).get("demo"))
+
+
 def tell(conn: Connection, accountid: str, driverid: str | None, kind: str, text: str,
          tripid: str | None = None, legid: str | None = None) -> None:
     """Queue a text to this driver; it goes once the change that caused it is committed."""
@@ -60,7 +65,9 @@ def tell(conn: Connection, accountid: str, driverid: str | None, kind: str, text
         SELECT recordid, token FROM driverdevices
         WHERE accountid = :a AND driverid = :d AND ended IS NULL ORDER BY lastseen DESC LIMIT 1
     """, a=accountid, d=driverid) if push.can_push() else None
-    if device:
+    if _demo(conn, accountid):
+        channel, status = "sms", "demo"            # the demo company: written down, never sent
+    elif device:
         channel, status = "push", "queued"
     else:
         channel, status = "sms", ("queued" if can_send() and to else ("nophone" if not to else "off"))
@@ -107,7 +114,7 @@ def tell_user(conn: Connection, accountid: str, userid: str, kind: str, text: st
     """Queue a text to somebody in the office, at the mobile on their login."""
     u = row(conn, "SELECT mobile FROM users WHERE recordid = :u AND accountid = :a", u=userid, a=accountid)
     to = number((u or {}).get("mobile"))
-    status = "queued" if can_send() and to else ("nophone" if not to else "off")
+    status = "demo" if _demo(conn, accountid) else ("queued" if can_send() and to else ("nophone" if not to else "off"))
     rid = newid()
     body = f"TripProof: {text}"[:480]
     run(conn, """
